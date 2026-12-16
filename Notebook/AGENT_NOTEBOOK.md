@@ -1,6 +1,6 @@
 # Student Enrollment System (emu8086) - Living Document
 
-**Version:** 0.4.0 | **Last updated:** 2026-12-16 (rev 4)
+**Version:** 0.5.0 | **Last updated:** 2026-12-17 (rev 5)
 **Maintained by:** AI and human, both | **Curated by:** Lawrence (final say on every decision)
 
 ---
@@ -186,8 +186,9 @@ One zip named `Lastname_Firstname_Enrollment8086.zip` containing:
 Working document, not a separate submission unless the human says so: `CODE_GUIDE.md`, the explanation of how the program works, which feeds the PDF report.
 
 ### Project files and folders
-- **`notebook/` folder:** holds the guidelines PDF (`Final_Project_Guidelines_-_BATCH_2.pdf`), which is the instruction guide for this project. Path: [human fills in]
-- **Flowchart:** made by the human, not the agent. Status: added (2026-12-16). Six PNGs: `01_Main_Program_Loop.png`, `02_Register_Student.png`, `03_Enroll_Subject.png`, `04_Drop_Subject.png`, `05_View_COR_and_Fees.png`, `06_Fee_Computation_and_Exit.png`. Path: [human fills in]. A text transcription is in Anchor 2.
+- **`Notebook/` folder:** holds the guidelines PDF (`Final Project Guidelines - BATCH 2.pdf`), which is the instruction guide for this project. Path: `C:\Users\admin\Desktop\COAL SMS\Notebook\`
+- **Flowchart:** made by the human, not the agent. Status: added (2026-12-16). Six PNGs: `01_Main_Program_Loop.png`, `02_Register_Student.png`, `03_Enroll_Subject.png`, `04_Drop_Subject.png`, `05_View_COR_and_Fees.png`, `06_Fee_Computation_and_Exit.png`. Path: `C:\Users\admin\Desktop\COAL SMS\Notebook\SYSTEM FLOWCHART PICS\`. A text transcription is in Anchor 2.
+- **Repository:** `https://github.com/sodacan15/COAL-Student-Management-System-BSCS-3-5-` (2026-12-16). Branch `main` holds only the submission deliverables (the `.asm` at the root, the `.pdf` when ready); branch `developmentFiles` holds the whole folder (notebook, flowchart, guidelines, `.txt`). Local folder stays on `developmentFiles`.
 - **Source:** `C:\Users\admin\Desktop\COAL SMS\Enrollment8086\Enrollment8086.asm` and its `.txt` copy
 - **`CODE_GUIDE.md`:** beside the `.asm` in `Enrollment8086\`
 - **`screenshots/`:** the human's emu8086 screenshots and the agent's saved run output, in `Enrollment8086\screenshots\`
@@ -202,8 +203,8 @@ Working document, not a separate submission unless the human says so: `CODE_GUID
 A console Student Enrollment System in 8086 assembly. It registers students, lets them add and drop subjects under rules (unit cap, no duplicates, slot capacity), computes tuition and fees, and prints a Certificate of Registration (COR) and an optional Master Summary.
 
 ### Required operations (checklist, from the guidelines)
-- [ ] **Main menu**: continuous loop. The sample output shows 5 options: Register, Enroll, Drop, View COR, Exit.
-- [ ] **1. Register Student Profile**: Student ID plus name (up to 20 characters), 5 to 10 records, reject duplicate IDs, prevent buffer overflow on string input.
+- [x] **Main menu**: continuous loop. The sample output shows 5 options: Register, Enroll, Drop, View COR, Exit. (human-run in emu8086)
+- [x] **1. Register Student Profile**: Student ID plus name (up to 20 characters), 5 to 10 records, reject duplicate IDs, prevent buffer overflow on string input. (human-run in emu8086)
 - [ ] **2. Enroll**: show at least 5 subjects, each with course code, unit count, slot capacity. Enforce max 18 units, no duplicate enrollment, decrement slots, block at 0 slots.
 - [ ] **3. Drop**: remove a previously added subject, restore the slot, deduct the units.
 - [ ] **4. Tuition and fees**: tuition = total units x rate per unit (e.g. 500); misc fee = flat (e.g. 1500) only if at least 1 enrolled subject; optional discount or scholarship flag (flat deduction or `SHR` for 50%).
@@ -256,28 +257,28 @@ Transcribed from the six PNGs on 2026-12-16 so the agent can work from text. The
 
 ### Build plan (phases, each with a checklist)
 **Phase 1 - Skeleton and helpers**
-- [ ] `.DATA` layout from the table above, plus message strings
-- [ ] Print string, print newline, read key helpers
-- [ ] Safe string input (bounded by the name slot size)
-- [ ] Number input with validation, and number output (multi-digit) for IDs, units, fees
+- [x] `.DATA` layout from the table above, plus message strings
+- [x] Print string, print newline, read key helpers
+- [x] Safe string input (bounded by the name slot size)
+- [x] Number input with validation, and number output (multi-digit) for IDs, units, fees
 
 **Phase 2 - Menu and registration** (flowchart 01, 02)
-- [ ] Menu loop with invalid choice handling
-- [ ] Register: validate, reject duplicate ID, handle a full table, store ID and name
+- [x] Menu loop with invalid choice handling
+- [x] Register: validate, reject duplicate ID, handle a full table, store ID and name
 
 **Phase 3 - Enroll and drop** (flowchart 03, 04)
-- [ ] Find student by ID
-- [ ] Enroll: unit cap, duplicate (bitmask `TEST`), slots, update mask, units, slots
-- [ ] Drop: reverse of the above, with a check that the course was actually enrolled
+- [x] Find student by ID
+- [x] Enroll: unit cap, duplicate (bitmask `TEST`), slots, update mask, units, slots
+- [x] Drop: reverse of the above, with a check that the course was actually enrolled
 
 **Phase 4 - Fees and COR** (flowchart 05, 06)
-- [ ] Tuition and misc fee, misc only when at least 1 subject
-- [ ] Discount in separate registers, with guards
-- [ ] COR table layout, Master Summary
+- [x] Tuition and misc fee, misc only when at least 1 subject
+- [x] Discount from the stored scholarship, guarded at registration
+- [x] COR table layout, Master Summary
 
 **Phase 5 - Documentation**
-- [ ] Comment pass (register usage, offsets, jump conditions)
-- [ ] Flowchart
+- [x] Comment pass (register usage, offsets, jump conditions)
+- [x] Flowchart (made by the human)
 - [ ] Test screenshots: registration, enrollment, unit limit error, drop, fee calculation
 - [ ] Zip named correctly
 
@@ -325,15 +326,13 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 - Bug found and fixed by the run: REGISTER_STUDENT computed the name slot as index*20 without adding `offset STUDENT_NAMES`, so names overwrote STUDENT_IDS.
 - Still NOT run in emu8086 by anyone.
 
-**2026-12-16, UI pass, same interpreter:** clear-screen before every screen, framed titles, spaced menu, pause after every operation, student list before ID searches. All seven scenarios re-run and pass; the log shows `<CLEAR>` markers where emu8086 would wipe the screen. emu8086 still has not run this program.
-
-**2026-12-16, fixes from the first real emu8086 screenshot (human):** the screenshot showed that emu8086's INT 21h/0Ah echoes NO line break (prompts glued to the typed text) and that an empty name was accepted. Fixes: READ_NUM and READ_STRING now print a newline after 0Ah; REGISTER_STUDENT rejects an empty or all-space name and asks again (`[ERROR] Name cannot be empty`). The box widths were measured: BOX_TOP, BOX_MID and the title line are all exactly 40 chars, so they align in a fixed-width font. Re-run in the interpreter: all scenarios plus the new empty-name retry pass. Still not confirmed in emu8086.
-
-**2026-12-16, scholarship + looped UI, same interpreter:** scholarship is now entered at registration and stored per student; the COR applies it. The frame and menu are drawn with loops (`PRINT_BORDER`, `MENU_ITEM_PTRS`). All scenarios pass, including: `[scholar 50%]` shown in the student list, COR discount 2500 with total 2500, and percent 60 rejected then 25 accepted at registration. Still not confirmed in emu8086.
-
-**2026-12-16, optimization pass + full test run, same interpreter:** three optimizations: the four menu handlers now share one `OP_DONE` tail (WAIT_KEY + return to menu), the unit-limit check uses AL byte math instead of a DX pair, and `PRINT_COURSE_CODE` is a helper reused by enroll, drop and the summary. All test cases pass: T0 empty-name retry, T1 register/invalid/duplicate, T2 full table, T3 enroll errors, T4 slot exhaustion, T5 unit limit (patched catalog), T6 drop errors, T7 scholarship/discount/bad percent, T8 max ID 65535 + 19-char name + COR with no subjects, T9 IDs 65536/0/999 rejected, T10 invalid menu key. Still not run in emu8086.
-
-**2026-12-16, error-screen retry UX, same interpreter:** errors no longer return straight home. Each page keeps its screen and prints `Press Enter to retry, any other key for menu...` (ERR_WAIT); Enter jumps back to the page's retry label (ID or course prompt), any other key returns to the menu. The screen now clears only when a page is entered or the menu is redrawn. Tests T11 (bad ID retyped, bad course retyped), T12 (not found retyped) and T13 (leave with another key) pass, as do T0-T10. Also: the .txt had gone stale after these edits and was regenerated. Not run in emu8086.
+**2026-12-16, later passes (all in the interpreter, never in emu8086):**
+- UI pass: clear screen, framed titles, spaced menu, pause after each operation, student list before ID searches. The log marks each INT 10h clear with `<CLEAR>`.
+- Fixes from the first real emu8086 screenshot (human): emu8086's 0Ah echoes no line break (READ_NUM/READ_STRING now print one), empty or all-space names are rejected, and the frame strings were measured at exactly 40 chars.
+- Scholarship entered at registration and stored (SCHOLAR_FLAG/SCHOLAR_PCT), applied by the COR; the frame and menu are drawn with loops (`PRINT_BORDER`, `MENU_ITEM_PTRS`).
+- Optimizations: shared `OP_DONE` tail, AL byte math for the unit check, `PRINT_COURSE_CODE` reused in three places.
+- Retry UX: errors keep the screen and offer `Press Enter to retry, any other key for menu...` (`ERR_WAIT`); the screen clears only on page entry or menu redraw.
+- Tests T0-T13 plus the patched-catalog unit-limit test all pass; the `.txt` copy is regenerated after every change.
 
 ### Detail as it accumulates
 *Technique notes, what was tried, what worked, what didn't.*
@@ -362,28 +361,32 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 *Direction or scope changes. Newest first.*
 
-```
-#### [PIVOT] [short name] - YYYY-MM-DD
-- From:
-- To:
-- Trigger:
-- Carried forward:
-- Dropped:
-- Version: [old] -> [new]
-```
+#### [PIVOT] scholarship at registration - 2026-12-16
+- From: scholarship percent asked inside the COR flow (flowchart 05)
+- To: scholarship flag and percent stored per student at registration; the COR applies them
+- Trigger: human request ("improve the registration to add scholarship availability")
+- Carried forward: discount math (tuition + misc) x pct / 100 with 32-bit MUL/DIV
+- Dropped: the COR-time scholarship prompts
+- Version: notebook 0.4.0 -> 0.5.0
 
-*No entries yet.*
+#### [PIVOT] UI/UX overhaul - 2026-12-16
+- From: plain sequential console output, no pauses
+- To: cleared screens per page, framed titles, looped menu, pause after each operation, student reference lists, error retry via ERR_WAIT
+- Trigger: human requests ("make the UI more square and stylish", "use loop", "allow first to press enter to retype or go home")
+- Carried forward: the same menu options and check order
+- Dropped: the plain one-string menu and the immediate return to menu on errors
+- Version: notebook 0.4.0 -> 0.5.0
 
 ## Anchor 5 - Continuity Handoff
 
 *Overwritten each session. Paste this into a fresh session or another AI tool.*
 
-- **Current state:** Reading Check approved 2026-12-16. Setup Check done: emu8086 4.08 at `C:\emu8086`, self-test mode **B** (no documented headless mode, agent can't read the emulator screen), templates in `C:\emu8086\inc`. Open Questions 1, 2 and 5 settled (catalog 3,4,3,3,2 per the PDF; ID = 4-6 digits, 1000-65535; scholarship stored at registration in SCHOLAR_FLAG/SCHOLAR_PCT). The COMPLETE program is written in `Enrollment8086.asm`: menu, register with scholarship, enroll, drop, COR with fees and stored discount, master summary. UI/UX: clear screen only when entering a page or returning home; errors keep their screen and offer `Press Enter to retry, any other key for menu...` (ERR_WAIT) with per-page retry labels; loop-drawn frames and menu; student list with scholar marks. All simulated test cases pass (T0-T13 plus the patched-catalog unit-limit test; details in Anchor 2, Test checklist). Nothing has been confirmed in emu8086 yet.
+- **Current state:** Notebook v0.5.0, denoised 2026-12-17 (see Anchor 6). Reading Check approved; Setup Check done (emu8086 4.08, self-test mode **B**). Open Questions 1, 2 and 5 settled. The complete program is written and passes T0-T13 in the hand-written interpreter, never yet in emu8086 for the current version. Build plan: Phases 1-4 ticked (built), Phase 5 has the comment pass and flowchart ticked, screenshots and zip open. Anchor 8: 5 of 26 achieved (rows 1, 2, 19, 22, 23). GitHub: `main` = deliverables only (the .asm at the root), `developmentFiles` = the whole folder.
 - **EXE compile (2026-12-16):** attempted by driving emu8086's GUI blindly (launch with the .asm, AppActivate, SendKeys F5) and reading C:\emu8086\MyBuild. Three attempts, no artifacts were produced. Do not repeat: the assembler is GUI-only and the blind automation does not work. The human compiles in emu8086 (F5) and the .exe_ lands in MyBuild; the .exe is not a deliverable anyway (zip = .asm, .txt, .pdf).
 - **Environment note (2026-12-16 session):** the agent could not view images directly (the flowchart PNGs and the PDF's embedded sample screenshots arrive as base64 data). The guidelines PDF text was extracted with pdf.js under Node; the six flowchart PNGs were read with Windows' built-in OCR (text only; arrows and yes/no labels are not recoverable). Windows OCR works on this machine; tesseract is not installed. A small 8086 interpreter in Node (`%TEMP%\opencode\sim8086.js`) executes the .asm logic with INT 21h/10h stubs; it is NOT emu8086 (INT 10h/06h is logged as a `<CLEAR>` marker instead of wiping output).
 - **What's current:** Anchor 2 (requirements checklist, flowchart transcription, Decisions, open questions, build plan) and the Agent Instructions are the source of truth.
 - **What's dead:** Nothing yet.
-- **Next step:** Human runs `Enrollment8086.asm` in emu8086, sends the exact output or error text, and screenshots the five deliverable tests. Known issue to decide: with catalog 3,4,3,3,2 the max load is 15 units, so the 18-unit error cannot be shown. Open Questions still open: 7 (zip contents and names), 9 (error wording), 8 in Phase 3, 5 and 6 in Phase 4.
+- **Next step:** The human runs the current version in emu8086, sends the exact output or error text, and decides the unit-limit screenshot question (max load is 15 with the current catalog, so the 18-unit error cannot be shown). Then the final .pdf (flowchart + five screenshots) and the zip. `CODE_GUIDE.md` has not been written yet (Anchor 8 row 24). Open Questions still open: 7 (zip contents and names), 9 (error wording), 8 in Phase 3.
 
 ## Anchor 6 - Denoise Log
 
@@ -391,12 +394,15 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 | Date | What was pruned | Why |
 |------|-----------------|-----|
-| - | - | - |
+| 2026-12-17 | Anchor 2: five repeated test-checklist paragraphs merged into one bulleted entry (all facts kept) | repeated "still not in emu8086" tails were hard to read |
+| 2026-12-17 | Anchor 1: stale `[human fills in]` placeholders replaced with real paths; repository bullet added | the paths are known now |
+| 2026-12-17 | Anchor 4: unused template block removed once real entries were added | keep the log readable |
 
 ## Anchor 7 - Changelog
 
 *Every version bump: what changed in the document itself, and why.*
 
+- **v0.5.0 (2026-12-17):** Denoise pass (Anchor 2 test checklist merged, Anchor 1 placeholders filled, Anchor 4 template removed), build plan and required-operations checkboxes ticked for completed work, Anchor 8 rows 1, 2, 22 and 23 marked ✅ from the human's emu8086 run and agent file checks, GitHub repository recorded in Anchor 1, and Pivot Log entries for the scholarship move and the UI overhaul.
 - **v0.4.0 (2026-12-16):** Added the flowchart as a project file with a text transcription in Anchor 2, decisions taken from it, settled Open Questions 3 and 4, narrowed 2, 5 and 6, added 8 and 9, the one-routine-per-subroutine rule, the arithmetic note, build plan tags, and Anchor 8 row 26.
 - **v0.3.0 (2026-12-15):** Added agent self-testing (modes A and B, 🔶 status), the Commenting standard, the Code guide rules with register trace format, assembler and environment details, the `.txt` deliverable, the agent scope rule, the Project files and folders subsection (guidelines PDF in `notebook/`, flowchart handled by the human), Anchor 8 rows 22 to 25, and fixed the Deliverables numbering.
 - **v0.2.0 (2026-12-15):** Added the Agent Instructions section (Reading Check, Setup Check, order of authority, vibe loop, hard rules, plain-code rules, signals, maintenance rules), Decisions and Test Data subsections in Anchor 2, and Anchor 8. Removed the Tooling reality block from Anchor 1 because rules 4 and 6 now cover it.
@@ -408,8 +414,8 @@ Status: ⬜ open · 🔶 agent-tested (own run in emu8086, mode A) · ✅ verifi
 
 | # | Requirement | Source | Status | Evidence |
 |---|---|---|---|---|
-| 1 | Continuous main menu (sample shows 5 options) | Guidelines §2 | ⬜ | |
-| 2 | Register: Student ID plus name up to 20 characters | Guidelines §2.1 | ⬜ | |
+| 1 | Continuous main menu (sample shows 5 options) | Guidelines §2 | ✅ | Human ran it in emu8086 (screenshot 2026-12-16): the menu displays and loops |
+| 2 | Register: Student ID plus name up to 20 characters | Guidelines §2.1 | ✅ | Human ran it in emu8086 (screenshot 2026-12-16): ID 12234 and a name accepted, `[OK]` shown |
 | 3 | 5 to 10 student records stored in parallel arrays | Guidelines §2.1 | ⬜ | |
 | 4 | Duplicate Student IDs rejected | Guidelines §2.1 | ⬜ | |
 | 5 | String input bounded, no buffer overflow | Guidelines §2.1, meeting notes | ⬜ | |
@@ -429,10 +435,10 @@ Status: ⬜ open · 🔶 agent-tested (own run in emu8086, mode A) · ✅ verifi
 | 19 | System flowchart of the menu and subroutines (made by the human) | Guidelines §4.2 | ✅ | Six PNGs received 2026-12-16 (still to be placed in the PDF by the human) |
 | 20 | Test screenshots: registration, enrollment, unit limit error, drop, fee calculation | Guidelines §4.2 | ⬜ | |
 | 21 | Zip named Lastname_Firstname_Enrollment8086.zip with the .asm, .txt and .pdf | Guidelines §4, human | ⬜ | |
-| 22 | `.txt` copy of the source, identical to the `.asm` | Human, 2026-12-15 | ⬜ | |
-| 23 | Assembler and environment details filled in (emu8086 version, default header) | Human, 2026-12-15 | ⬜ | |
+| 22 | `.txt` copy of the source, identical to the `.asm` | Human, 2026-12-15 | ✅ | Hashes of `.asm` and `.txt` identical (agent check, 2026-12-17) |
+| 23 | Assembler and environment details filled in (emu8086 version, default header) | Human, 2026-12-15 | ✅ | emu8086 4.08 at `C:\emu8086`, templates in `C:\emu8086\inc` (agent, 2026-12-16) |
 | 24 | `CODE_GUIDE.md` entry for every routine, with a register and memory trace | Human, 2026-12-15 | ⬜ | |
 | 25 | Scenario walk-throughs for the five deliverable tests | Human, 2026-12-15 | ⬜ | |
 | 26 | Code matches the flowchart: one routine per subroutine, same check order, each error exit returns to the menu | Flowchart | ⬜ | |
 
-**Summary: 1 of 26 achieved.**
+**Summary: 5 of 26 achieved.**
