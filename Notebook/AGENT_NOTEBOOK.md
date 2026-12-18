@@ -1,6 +1,6 @@
 # Student Enrollment System (emu8086) - Living Document
 
-**Version:** 0.5.0 | **Last updated:** 2026-12-17 (rev 5)
+**Version:** 0.6.2 | **Last updated:** 2026-12-19 (rev 8)
 **Maintained by:** AI and human, both | **Curated by:** Lawrence (final say on every decision)
 
 ---
@@ -168,6 +168,8 @@ problem
 
 - Tip from the guidelines: the 8-bit bitmask with `TEST`, `OR`, `AND` makes check, add and drop fast.
 
+> **[ANNOTATION - 2026-12-18, rev 6]** The current build deliberately departs from that suggested layout (the human approved each item, see Decisions): `STUDENT_IDS` is `DB 60 DUP(0)` (6 text chars per ID, offset = index * 6), `STUDENT_NAMES` is `DB 210 DUP('$')` (21-byte slots, offset = index * 21), the catalog has 10 courses, and `ENROLLED_MASK` is `DW 10 DUP(0)` because 10 courses need 10 bits. The 4-6 digit ID rule is gone: any 1-6 digit text ID from 0 to 999999 is accepted.
+
 ### Assembler and environment
 - **Tool:** emu8086, the 8086 microprocessor emulator named in the guidelines. The human is using emu8086, not MASM, TASM or NASM. Don't use syntax or directives from another assembler unless it is verified for emu8086.
 - **Target CPU:** Intel 8086, 16-bit. Use only 8086 registers (`AX BX CX DX SI DI BP SP` and their 8-bit halves). No 32-bit registers. If you want an instruction that might not exist on the 8086, mark it `to verify` first.
@@ -192,6 +194,8 @@ Working document, not a separate submission unless the human says so: `CODE_GUID
 - **Source:** `C:\Users\admin\Desktop\COAL SMS\Enrollment8086\Enrollment8086.asm` and its `.txt` copy
 - **`CODE_GUIDE.md`:** beside the `.asm` in `Enrollment8086\`
 - **`screenshots/`:** the human's emu8086 screenshots and the agent's saved run output, in `Enrollment8086\screenshots\`
+- **`TEST_CASES.md`:** the input/error test matrix for the current program, beside the `.asm` in `Enrollment8086\`
+- ~~**`MEMORY.TXT` (runtime file):** written by the program itself on every change and read at startup. It lives in the DOS working directory of the `.exe` (under emu8086 that is the virtual drive, normally `C:\emu8086\vdrive\C\`), not in the project folder. Format: 10 fixed student lines then one course line, 403 bytes.~~ Removed 2026-12-18 at the human's request; no runtime file is created any more.
 
 ---
 
@@ -245,7 +249,7 @@ Transcribed from the six PNGs on 2026-12-16 so the agent can work from text. The
 
 ### Open Questions (to settle before coding the affected part)
 1. **(settled 2026-12-16)** **"max unit load (3-4-6 units)" and "per subj (4-4)"**: the human first said a subject can be 3, 4 or 6 units, then decided to follow the PDF and disregard the meeting note: the catalog is 3, 4, 3, 3, 2 with 5 slots each, as the guidelines and flowchart show. "(4-4)" is disregarded with the rest of that line.
-2. **(settled 2026-12-16)** **Student ID range**: the guidelines say "4-6 digits", the sample prompt says `(1-65535)`, and a `DW` holds at most 65535. Human: "the id can be 65535 so yes your instinct is good". Decision: an ID must be 4-6 digits, fit a 16-bit word, and be non-zero (1000-65535). ID 0 stays invalid because 0 marks an empty slot.
+2. **(superseded 2026-12-18, rev 6)** **Student ID range**: the ID is now a 1-6 digit text field (see the Change request section); the old numeric rule below no longer applies. ~~(settled 2026-12-16)~~ The guidelines say "4-6 digits", the sample prompt says `(1-65535)`, and a `DW` holds at most 65535. Human: "the id can be 65535 so yes your instinct is good". Decision: an ID must be 4-6 digits, fit a 16-bit word, and be non-zero (1000-65535). ID 0 stays invalid because 0 marks an empty slot.
 3. (settled, see Decisions: up to 19 characters)
 4. (settled, see Decisions: Master Summary inside option 4)
 5. **(settled 2026-12-16, human)** **Discount eligibility**: the scholarship is asked at registration (Y/N, then a percent 0-50 with a retry on bad input) and stored per student in two new arrays, `SCHOLAR_FLAG` and `SCHOLAR_PCT`. The COR applies it automatically and no longer asks. The base for the percent is tuition + misc (the flowchart's "TOTAL x PCT" is circular, so it is read as the pre-discount total).
@@ -296,6 +300,11 @@ Transcribed from the six PNGs on 2026-12-16 so the agent can work from text. The
 - **2026-12-16, human:** the agent chooses the project folder. Chosen: `C:\Users\admin\Desktop\COAL SMS\Enrollment8086\` for `Enrollment8086.asm`, `Enrollment8086.txt`, and later `CODE_GUIDE.md` and `screenshots\`.
 - **2026-12-16, human:** scholarship is entered at registration, so two arrays were added to the guidelines layout: `SCHOLAR_FLAG DB 10 DUP(0)` and `SCHOLAR_PCT DB 10 DUP(0)` (offset = index). The COR applies the stored discount instead of asking. Settles Open Question 5.
 - **2026-12-16, human:** the UI should use loops. `PRINT_BORDER` draws the frame from `BOX_WIDTH EQU 38`, and the menu entries are printed in a loop through `MENU_ITEM_PTRS`.
+- **2026-12-18, human:** Student IDs are text, not numbers. Leading zeros are significant, so `01234` and `1234` are different IDs, as are `0000`, `00000` and `0`. ID 0 is valid; an empty slot is marked by a zero first byte in the 6-char ID field.
+- **2026-12-18, human:** names may be up to 20 characters and may contain letters, spaces and `.` (examples given: `Mr.`, `Ms.`); digits and all other special characters are rejected. The same name is rejected even under a different ID.
+- **2026-12-18, human:** the course catalog should have variety and the unit-limit error should be easy to test. Kept the 18-unit cap from the guidelines and gave three courses 6 units.
+- ~~**2026-12-18, human:** add a memory system that stores the data in a TXT file. Full state is saved. This intentionally goes beyond the guidelines' in-memory rule.~~ **Superseded the same day:** the human asked to remove the file permanence; the program is in-memory only.
+- **2026-12-18, human:** the COR should clear the screen, show the user info, then the subjects, then the fees (units, tuition, scholarship) and an improved master summary.
 
 ### Test Data
 The guidelines give no minimums. The human types test data through the menu. Agent: do not preload records.
@@ -334,6 +343,70 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 - Retry UX: errors keep the screen and offer `Press Enter to retry, any other key for menu...` (`ERR_WAIT`); the screen clears only on page entry or menu redraw.
 - Tests T0-T13 plus the patched-catalog unit-limit test all pass; the `.txt` copy is regenerated after every change.
 
+**2026-12-18, rev 6 (interpreter only, NOT emu8086):** the revised program passes T1-T20:
+- T1 `1234` and `01234` are two students; `1234` typed again is "Duplicate ID".
+- T2 ten records, 11th is "Student list full".
+- T3 enroll ok / duplicate subject / invalid course / student not found.
+- T4 no slots left (CS104 has 2 seats).
+- T5 unit limit: 6 + 6 + 6 = 18, next course is "Unit limit exceeded". This supersedes the old note that the error was unreachable.
+- T6 drop ok / not enrolled / invalid course / not found.
+- T7 COR with 50% scholarship: 7 units, tuition 3500, misc 1500, discount 2500, total 2500.
+- T8 20-character name, ID 999999, COR with no subjects.
+- T9 empty / `ABC` / `12 34` IDs rejected, `0000` accepted.
+- T10 invalid menu key.
+- T11 retry after a bad ID and a bad course.
+- T12 retry after not found, then the COR.
+- T13 leave the error screen with another key.
+- T14 `MR. CRUZ` accepted, `J0HN` rejected, `john` rejected as a duplicate of `JOHN`.
+- T15/T18/T20 save then reload: one record, a 10-bit mask (courses 9 and 10), and all 10 records come back; T19 a corrupt `MEMORY.TXT` is ignored.
+- T16 master summary totals and per-course rows.
+- T17 `0`, `0000` and `00000` are three different IDs.
+
+Bugs the tests caught and fixed: `READ_STRING` advanced `DI` (callers now get the slot start back), `PARSE_DIGITS` popped `BX`/`CX` in the wrong order, the drop path used the mask offset for `STUDENT_UNITS`, and the drop course check was limited to 5 instead of 10. Still never run in emu8086 for this revision.
+
+**2026-12-18, after removing the TXT memory:** the persistence tests (T15, T18b, T19, T20b) no longer apply. The remaining suite passes in the interpreter: T1-T14, T16-T18, T20 (all 10 records in memory, summary 10/10) and T21, which confirms that a full register + enroll + exit run creates **no file at all**.
+
+### Change request implemented (2026-12-18, rev 6)
+
+The human's revision list (ID digits, name rules, course variety, COR order, master summary, interface, TXT memory) is done in `Enrollment8086.asm` / `.txt`. Four decisions were put to the human first and answered:
+1. **Leading zeros:** IDs are kept exactly as typed. `01234` and `1234` are different, and so are `0000`, `00000` and `0`.
+2. **TXT memory:** full state is saved (students, units, masks, scholarships, and each course's remaining slots), so a run resumes exactly.
+3. **Unit-limit testing:** keep the 18-unit cap and add more 6-unit courses instead of lowering it (three 6-unit courses reach 18, the next course errors).
+4. (implied by 1) **ID 0 is valid.** Empty slots are no longer marked by ID 0; see the storage note below.
+
+What changed in the code:
+- **IDs:** `STUDENT_IDS DB 60 DUP(0)`, offset = index * 6, space-padded text. Any 1-6 digit ID (000000-999999 as text) is accepted. A slot is empty when its first ID byte is 0.
+- **Names:** 20 characters, slot 21 bytes, `STUDENT_NAMES DB 210 DUP('$')`, offset = index * 21. Allowed: letters, spaces, `.` (so `Mr.` / `Ms.` work); at least one letter required. Leading and repeated spaces are normalized, and duplicate names are rejected regardless of ID (case-insensitive).
+- **Courses:** 10 varied courses (CS, MATH, GE, PE, PHYS) with units `3,4,3,6,3,2,2,6,6,3` and slots `5,5,4,2,5,5,5,3,3,4`. Three 6-unit courses make the 18-unit error reachable.
+- **COR:** clears the screen, then user info, then subjects with numbered labels, then total units, tuition, misc fee, scholarship, discount and total.
+- **Master Summary:** students registered / 10, total enrolled units, total tuition, and a per-course row with slots left/capacity and enrolled count.
+- **Memory system:** ~~`MEMORY.TXT` (403 bytes) written after every register/enroll/drop and on exit, loaded at startup.~~ **Removed the same day at the human's request ("remove the file permanence").** The program is in-memory only again, as the guidelines require. The section below is kept as history.
+- **Interface:** the menu shows the data-file hint, and every error keeps the retry/leave choice.
+
+**Guidelines conflicts on record (the human chose these anyway):** text IDs instead of `DW 10 DUP(0)`; 20-character names in 210-byte array instead of the PDF's 200-byte array. ~~File persistence although the PDF asks for an entirely in-memory program.~~ The file persistence was removed on 2026-12-18, so the program follows the in-memory rule again. The PDF remains the authority for the report; the two layout deviations are documented.
+
+### Remote revision merged (2026-12-19)
+
+The GitHub `main` / `developmentFiles` revision (`88588e0`, pushed 2026-12-19 by Diana Loreanne Zacarias) was compared with the local rewrite. It is built on the old committed base, so it lacks the text-ID, duplicate-name, 10-course and summary work. The human selected which remote changes to include:
+
+- **Included:** strict Y/N retry (`READ_YN` now repeats until Y/y/N/n and prints `[ERROR] Enter Y or N only.`), certificate styling for the COR (`CERTIFICATE OF REGISTRATION` title and rule lines; the detailed scholarship line stays), and a `TEST_CASES.md` test matrix (rewritten here for the local program).
+- **Not included:** the remote 8-course catalog (the local has 10 varied courses) and the remote numeric-ID data layout.
+- **Kept from local (already present):** text IDs, duplicate-name rejection, 10-course catalog, reachable unit limit, correct drop accounting, improved Master Summary, COR order, name normalization, ID-0 support.
+
+Also found while writing the test matrix: a 7+ digit ID was silently cut to 6 and accepted. `READ_ID` now reads one probe digit and `VALIDATE_ID` rejects more than 6 digits.
+
+### Memory system (TXT persistence) - REMOVED 2026-12-18
+
+> **Superseded:** the human asked to "remove the file permanence" on 2026-12-18. The routines (`SAVE_MEMORY`, `LOAD_MEMORY`, `WRITE_DEC`, `PARSE_DIGITS`), the file buffers and `MEMORY.TXT` itself are gone from the code and the disk. The description below is kept for history only.
+
+- **File:** `MEMORY.TXT`, 8.3 name, in the DOS working directory. DOS interrupt 21h calls: `3Ch` create/truncate, `3Dh` open, `3Fh` read, `40h` write, `3Eh` close.
+- **Layout:** 10 student lines of 38 bytes, then one course line of 23 bytes = 403 bytes (`MEM_SAVE_SIZE`).
+  - Student line: `S` + ID(6) + name(20) + units(2) + mask(4) + scholar flag(1) + percent(2) + CR LF.
+  - Course line: `C` + 10 x 2-digit slots + CR LF.
+- **Save:** `SAVE_MEMORY` builds the whole image in `SAVE_BUF` with `WRITE_DEC`, then writes it in one call.
+- **Load:** `LOAD_MEMORY` reads it into `LOAD_BUF`, requires exactly 403 bytes, parses with `PARSE_DIGITS`, and resets everything on any mismatch (CF = 1). An ID field of spaces loads as an empty slot (first byte 0).
+- **First run:** when the file is missing or bad, the program saves the fresh tables immediately at startup, so `MEMORY.TXT` exists from the first launch. A ready-made fresh `MEMORY.TXT` is also in `Enrollment8086\` and on emu8086's virtual C: drive (`C:\emu8086\vdrive\C\`).
+
 ### Detail as it accumulates
 *Technique notes, what was tried, what worked, what didn't.*
 
@@ -361,6 +434,22 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 *Direction or scope changes. Newest first.*
 
+#### [PIVOT] TXT memory system removed - 2026-12-18
+- From: full-state persistence in `MEMORY.TXT`, loaded at startup and saved on every change
+- To: in-memory only, as the guidelines require
+- Trigger: human request ("remove the file permanence")
+- Carried forward: everything else from the same-day revision (text IDs, 20-char names, varied courses, COR order, Master Summary)
+- Dropped: `SAVE_MEMORY`, `LOAD_MEMORY`, `WRITE_DEC`, `PARSE_DIGITS`, the file buffers, the MEMORY.TXT files on disk
+- Version: notebook 0.6.0 -> 0.6.1
+
+#### [PIVOT] text IDs, 20-char names, TXT memory, 10-course catalog - 2026-12-18
+- From: numeric IDs (4-6 digits, `DW` per ID, 0 = empty slot), 19-character names in 20-byte slots, in-memory only, 10 CS courses with mostly 3-4 units
+- To: 1-6 digit text IDs with significant leading zeros (empty = zero first byte), 20-character names in 21-byte slots (letters, spaces and `.`), full-state persistence in `MEMORY.TXT`, varied courses across departments with three 6-unit courses, reordered COR and an improved Master Summary
+- Trigger: the human's revision list of 2026-12-18 (ID digits, name rules, course variety, COR order, master summary, interface, TXT memory)
+- Carried forward: the menu, the check order, the scholarship at registration, the 18-unit cap, the fee formulas and the error/retry UX
+- Dropped: the numeric ID rule, the 19-char name limit, the ID-0 empty marker, the "in memory only" constraint (the human chose to add the file)
+- Version: notebook 0.5.0 -> 0.6.0
+
 #### [PIVOT] scholarship at registration - 2026-12-16
 - From: scholarship percent asked inside the COR flow (flowchart 05)
 - To: scholarship flag and percent stored per student at registration; the COR applies them
@@ -381,12 +470,12 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 *Overwritten each session. Paste this into a fresh session or another AI tool.*
 
-- **Current state:** Notebook v0.5.0, denoised 2026-12-17 (see Anchor 6). Reading Check approved; Setup Check done (emu8086 4.08, self-test mode **B**). Open Questions 1, 2 and 5 settled. The complete program is written and passes T0-T13 in the hand-written interpreter, never yet in emu8086 for the current version. Build plan: Phases 1-4 ticked (built), Phase 5 has the comment pass and flowchart ticked, screenshots and zip open. Anchor 8: 5 of 26 achieved (rows 1, 2, 19, 22, 23). GitHub: `main` = deliverables only (the .asm at the root), `developmentFiles` = the whole folder.
+- **Current state:** Notebook v0.6.2 (2026-12-19, rev 8). `Enrollment8086.asm` and the identical `.txt` hold the revised program: text IDs with significant leading zeros, 20-character names, 10 varied courses, reordered COR, improved Master Summary, strict Y/N retry and COR certificate styling merged from the remote revision, plus a 7-digit ID overflow check. Nothing is written to disk. It passes 21 interpreter tests and has **never been run in emu8086 in this revision** (self-test mode **B**). Build plan: Phases 1-4 built; Phase 5 has the comment pass and flowchart ticked, screenshots and zip open. `CODE_GUIDE.md` is still missing. Anchor 8: 5 of 26 achieved (rows 1, 2, 19, 22, 23). GitHub: `main` = deliverables only (the .asm at the root), `developmentFiles` = the whole folder; the local branch is behind origin by the 2026-12-19 remote revision.
 - **EXE compile (2026-12-16):** attempted by driving emu8086's GUI blindly (launch with the .asm, AppActivate, SendKeys F5) and reading C:\emu8086\MyBuild. Three attempts, no artifacts were produced. Do not repeat: the assembler is GUI-only and the blind automation does not work. The human compiles in emu8086 (F5) and the .exe_ lands in MyBuild; the .exe is not a deliverable anyway (zip = .asm, .txt, .pdf).
 - **Environment note (2026-12-16 session):** the agent could not view images directly (the flowchart PNGs and the PDF's embedded sample screenshots arrive as base64 data). The guidelines PDF text was extracted with pdf.js under Node; the six flowchart PNGs were read with Windows' built-in OCR (text only; arrows and yes/no labels are not recoverable). Windows OCR works on this machine; tesseract is not installed. A small 8086 interpreter in Node (`%TEMP%\opencode\sim8086.js`) executes the .asm logic with INT 21h/10h stubs; it is NOT emu8086 (INT 10h/06h is logged as a `<CLEAR>` marker instead of wiping output).
 - **What's current:** Anchor 2 (requirements checklist, flowchart transcription, Decisions, open questions, build plan) and the Agent Instructions are the source of truth.
 - **What's dead:** Nothing yet.
-- **Next step:** The human runs the current version in emu8086, sends the exact output or error text, and decides the unit-limit screenshot question (max load is 15 with the current catalog, so the 18-unit error cannot be shown). Then the final .pdf (flowchart + five screenshots) and the zip. `CODE_GUIDE.md` has not been written yet (Anchor 8 row 24). Open Questions still open: 7 (zip contents and names), 9 (error wording), 8 in Phase 3.
+- **Next step:** the human runs the revised program in emu8086 and reports the real result. Worth testing first: registration with leading-zero IDs (`01234` vs `1234`) and the unit-limit error (three 6-unit courses). After that: the final .pdf and zip, `CODE_GUIDE.md` (Anchor 8 row 24), and Open Questions 6, 7, 8, 9.
 
 ## Anchor 6 - Denoise Log
 
@@ -394,6 +483,7 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 | Date | What was pruned | Why |
 |------|-----------------|-----|
+| 2026-12-18 | Anchor 2: the "Pending change request" to-do list was replaced by the implemented summary; the settled numeric ID-range question is marked superseded | the request is done, and stale to-dos would mislead the next session |
 | 2026-12-17 | Anchor 2: five repeated test-checklist paragraphs merged into one bulleted entry (all facts kept) | repeated "still not in emu8086" tails were hard to read |
 | 2026-12-17 | Anchor 1: stale `[human fills in]` placeholders replaced with real paths; repository bullet added | the paths are known now |
 | 2026-12-17 | Anchor 4: unused template block removed once real entries were added | keep the log readable |
@@ -402,6 +492,9 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 *Every version bump: what changed in the document itself, and why.*
 
+- **v0.6.2 (2026-12-19):** Compared the remote revision on GitHub (`88588e0`, main and developmentFiles are the same asm) with the local rewrite, recorded the numbered comparison, and merged the human's selection (strict Y/N retry, COR certificate styling, test matrix). Added `TEST_CASES.md`, fixed 7+ digit ID truncation, and recorded the PDF requirement check.
+- **v0.6.1 (2026-12-18):** The human asked to "remove the file permanence". The TXT memory system is gone from the code, the MEMORY.TXT files were deleted, and the notebook marks the memory sections, decisions and project-file entries as superseded. Added a Pivot Log entry and refreshed Anchor 5.
+- **v0.6.0 (2026-12-18):** Recorded the revision of the program: text IDs with significant leading zeros, 20-character names, 10 varied courses with three 6-unit courses, reordered COR, improved Master Summary, and TXT persistence in `MEMORY.TXT`. Added the four human decisions, a memory-system description, the T1-T20 interpreter results and the bugs they caught, a Pivot Log entry, a denoise row, and refreshed Anchor 5.
 - **v0.5.0 (2026-12-17):** Denoise pass (Anchor 2 test checklist merged, Anchor 1 placeholders filled, Anchor 4 template removed), build plan and required-operations checkboxes ticked for completed work, Anchor 8 rows 1, 2, 22 and 23 marked ✅ from the human's emu8086 run and agent file checks, GitHub repository recorded in Anchor 1, and Pivot Log entries for the scholarship move and the UI overhaul.
 - **v0.4.0 (2026-12-16):** Added the flowchart as a project file with a text transcription in Anchor 2, decisions taken from it, settled Open Questions 3 and 4, narrowed 2, 5 and 6, added 8 and 9, the one-routine-per-subroutine rule, the arithmetic note, build plan tags, and Anchor 8 row 26.
 - **v0.3.0 (2026-12-15):** Added agent self-testing (modes A and B, 🔶 status), the Commenting standard, the Code guide rules with register trace format, assembler and environment details, the `.txt` deliverable, the agent scope rule, the Project files and folders subsection (guidelines PDF in `notebook/`, flowchart handled by the human), Anchor 8 rows 22 to 25, and fixed the Deliverables numbering.
@@ -435,7 +528,7 @@ Status: ⬜ open · 🔶 agent-tested (own run in emu8086, mode A) · ✅ verifi
 | 19 | System flowchart of the menu and subroutines (made by the human) | Guidelines §4.2 | ✅ | Six PNGs received 2026-12-16 (still to be placed in the PDF by the human) |
 | 20 | Test screenshots: registration, enrollment, unit limit error, drop, fee calculation | Guidelines §4.2 | ⬜ | |
 | 21 | Zip named Lastname_Firstname_Enrollment8086.zip with the .asm, .txt and .pdf | Guidelines §4, human | ⬜ | |
-| 22 | `.txt` copy of the source, identical to the `.asm` | Human, 2026-12-15 | ✅ | Hashes of `.asm` and `.txt` identical (agent check, 2026-12-17) |
+| 22 | `.txt` copy of the source, identical to the `.asm` | Human, 2026-12-15 | ✅ | SHA-256 of `.asm` and `.txt` identical (agent check, 2026-12-18, after the rev 6 rewrite) |
 | 23 | Assembler and environment details filled in (emu8086 version, default header) | Human, 2026-12-15 | ✅ | emu8086 4.08 at `C:\emu8086`, templates in `C:\emu8086\inc` (agent, 2026-12-16) |
 | 24 | `CODE_GUIDE.md` entry for every routine, with a register and memory trace | Human, 2026-12-15 | ⬜ | |
 | 25 | Scenario walk-throughs for the five deliverable tests | Human, 2026-12-15 | ⬜ | |
