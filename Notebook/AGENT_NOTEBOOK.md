@@ -1,6 +1,6 @@
 # Student Enrollment System (emu8086) - Living Document
 
-**Version:** 0.5.0 | **Last updated:** 2026-12-17 (rev 5)
+**Version:** 0.6.0 | **Last updated:** 2026-12-18 (rev 6)
 **Maintained by:** AI and human, both | **Curated by:** Lawrence (final say on every decision)
 
 ---
@@ -297,6 +297,9 @@ Transcribed from the six PNGs on 2026-12-16 so the agent can work from text. The
 - **2026-12-16, human:** scholarship is entered at registration, so two arrays were added to the guidelines layout: `SCHOLAR_FLAG DB 10 DUP(0)` and `SCHOLAR_PCT DB 10 DUP(0)` (offset = index). The COR applies the stored discount instead of asking. Settles Open Question 5.
 - **2026-12-16, human:** the UI should use loops. `PRINT_BORDER` draws the frame from `BOX_WIDTH EQU 38`, and the menu entries are printed in a loop through `MENU_ITEM_PTRS`.
 
+
+- **2026-12-18, human:** Y/N answers must be uppercase Y or N only; invalid keys print an error and repeat the same prompt. The COR screen should follow the supplied image: clear before the certificate, framed title, student data, ruled subject rows with unit labels, then units and itemized fees. Catalog expanded to eight courses with visible numeric labels. Name limit raised to 20 and allowed characters are letters, spaces, and periods. TXT persistence is requested but not implemented; it conflicts with the earlier memory-only guideline.
+
 ### Test Data
 The guidelines give no minimums. The human types test data through the menu. Agent: do not preload records.
 
@@ -359,6 +362,17 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 ## Anchor 4 - Pivot Log
 
+*Newest first.*
+
+#### [PIVOT] validation and COR revision - 2026-12-18
+- From: five courses, generic COR title and yes/no helper treating every non-Y key as no.
+- To: eight numbered courses; certificate screen starts clean and has separators and unit labels; uppercase Y/N only with invalid-key retry; names accept letters, spaces and periods up to 20 characters.
+- Trigger: human request with reference COR image and revised requirements.
+- Verification: source updated; emu8086 run not performed. Full test scripts are in TEST_CASES.md.
+- Remaining scope: numeric ID width/leading zeroes, duplicate-name prevention, and TXT persistence.
+
+
+
 *Direction or scope changes. Newest first.*
 
 #### [PIVOT] scholarship at registration - 2026-12-16
@@ -379,14 +393,13 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 
 ## Anchor 5 - Continuity Handoff
 
-*Overwritten each session. Paste this into a fresh session or another AI tool.*
+*Overwritten each session. Current state after the 2026-12-18 user changes.*
 
-- **Current state:** Notebook v0.5.0, denoised 2026-12-17 (see Anchor 6). Reading Check approved; Setup Check done (emu8086 4.08, self-test mode **B**). Open Questions 1, 2 and 5 settled. The complete program is written and passes T0-T13 in the hand-written interpreter, never yet in emu8086 for the current version. Build plan: Phases 1-4 ticked (built), Phase 5 has the comment pass and flowchart ticked, screenshots and zip open. Anchor 8: 5 of 26 achieved (rows 1, 2, 19, 22, 23). GitHub: `main` = deliverables only (the .asm at the root), `developmentFiles` = the whole folder.
-- **EXE compile (2026-12-16):** attempted by driving emu8086's GUI blindly (launch with the .asm, AppActivate, SendKeys F5) and reading C:\emu8086\MyBuild. Three attempts, no artifacts were produced. Do not repeat: the assembler is GUI-only and the blind automation does not work. The human compiles in emu8086 (F5) and the .exe_ lands in MyBuild; the .exe is not a deliverable anyway (zip = .asm, .txt, .pdf).
-- **Environment note (2026-12-16 session):** the agent could not view images directly (the flowchart PNGs and the PDF's embedded sample screenshots arrive as base64 data). The guidelines PDF text was extracted with pdf.js under Node; the six flowchart PNGs were read with Windows' built-in OCR (text only; arrows and yes/no labels are not recoverable). Windows OCR works on this machine; tesseract is not installed. A small 8086 interpreter in Node (`%TEMP%\opencode\sim8086.js`) executes the .asm logic with INT 21h/10h stubs; it is NOT emu8086 (INT 10h/06h is logged as a `<CLEAR>` marker instead of wiping output).
-- **What's current:** Anchor 2 (requirements checklist, flowchart transcription, Decisions, open questions, build plan) and the Agent Instructions are the source of truth.
-- **What's dead:** Nothing yet.
-- **Next step:** The human runs the current version in emu8086, sends the exact output or error text, and decides the unit-limit screenshot question (max load is 15 with the current catalog, so the 18-unit error cannot be shown). Then the final .pdf (flowchart + five screenshots) and the zip. `CODE_GUIDE.md` has not been written yet (Anchor 8 row 24). Open Questions still open: 7 (zip contents and names), 9 (error wording), 8 in Phase 3.
+- Current workspace: C:/Users/User/Desktop/CODING/COAL/Student Enrollment System/Enrollment8086.asm and matching Enrollment8086.txt. Screenshot reference: C:/Users/User/Downloads/image.png. Notebook: C:/Users/User/Downloads/AGENT_NOTEBOOK (1).md.
+- Implemented in this revision: uppercase-only Y/N with invalid-answer retry; eight courses (CS101-CS108) with visible 1-8 labels; COR starts on a clean screen and uses the certificate title, separator lines and ?units? course labels; name storage expanded to 20 characters and validation allows ASCII letters, spaces and periods; input test matrix added as TEST_CASES.md; TXT copy refreshed from ASM.
+- Not verified: emu8086 assembly and interactive output. Self-test mode B; no emulator run was performed. Do not mark new requirements complete until the human runs them.
+- Known remaining gaps: IDs remain 16-bit numeric values 1000-65535, so leading-zero forms and IDs through 999999 are unsupported; duplicate names are not checked; TXT persistence/load/save is not implemented. Persistence also conflicts with the original memory-only guideline. Eight courses make the 18-unit boundary reachable with 6+6+4+2.
+- Next step: run TEST_CASES.md in emu8086, report any assembly/runtime output, then address ID representation, duplicate-name search and persistence design.
 
 ## Anchor 6 - Denoise Log
 
@@ -399,6 +412,9 @@ Hand-computed offsets: `CRLF=00FAh`, `NAME_BUF=00FDh`, `MSG_TEST=0114h`, `MSG_NA
 | 2026-12-17 | Anchor 4: unused template block removed once real entries were added | keep the log readable |
 
 ## Anchor 7 - Changelog
+
+- **v0.6.0 (2026-12-18):** Logged strict uppercase Y/N retry, eight numbered subjects, 20-character constrained names, image-matched COR layout, updated test matrix, and explicit unverified/remaining items (IDs, duplicate names, TXT persistence). No emu8086 run was done.
+
 
 *Every version bump: what changed in the document itself, and why.*
 
@@ -441,4 +457,13 @@ Status: ⬜ open · 🔶 agent-tested (own run in emu8086, mode A) · ✅ verifi
 | 25 | Scenario walk-throughs for the five deliverable tests | Human, 2026-12-15 | ⬜ | |
 | 26 | Code matches the flowchart: one routine per subroutine, same check order, each error exit returns to the menu | Flowchart | ⬜ | |
 
-**Summary: 5 of 26 achieved.**
+
+| 27 | Yes/no prompts accept only uppercase Y or N and retry after invalid keys | Human, 2026-12-18 | ⬜ | Source changed; emu8086 run pending |
+| 28 | COR clears the screen and follows the supplied certificate layout, including student, subjects, units, fees and scholarship status | Human image, 2026-12-18 | ⬜ | Source changed; screenshot/run pending |
+| 29 | Catalog includes eight numbered selectable courses | Human, 2026-12-18 | ⬜ | Source changed; emu8086 run pending |
+| 30 | Names are at most 20 characters and allow only letters, spaces and periods | Human, 2026-12-18 | ⬜ | Source changed; emu8086 run pending |
+| 31 | Duplicate names are rejected even when IDs differ | Human, prior request | ⬜ | Not implemented |
+| 32 | IDs preserve 4-6 digit spelling from 000000 through 999999 | Human, prior request | ⬜ | Not implemented; current IDs are 16-bit numeric values 1000-65535 |
+| 33 | Student records persist through a TXT file across restarts | Human, prior request | ⬜ | Not implemented; original guidelines specify memory-only storage |
+
+**Summary: 5 of 33 achieved.**
