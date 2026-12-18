@@ -12,10 +12,10 @@
 ;
 ; .DATA ARRAYS (offset formulas)
 ;   STUDENT_IDS   : DW 10 DUP(0)      offset = index * 2   (0 = empty slot)
-;   STUDENT_NAMES : DB 200 DUP('$')   offset = index * 20  (20-byte slots)
+;   STUDENT_NAMES : DB 210 DUP('$')   offset = index * 21  (20 chars + terminator)
 ;   STUDENT_UNITS : DB 10 DUP(0)      offset = index
 ;   ENROLLED_MASK : DB 10 DUP(0)      offset = index, bit i = course i+1
-;   COURSE_UNITS  : DB 3, 4, 3, 3, 2  offset = course number - 1
+;   COURSE_UNITS  : DB 3, 4, 3, 3, 2, 6, 6, 4  offset = course number - 1
 ;   COURSE_SLOTS  : DB 5, 5, 5, 5, 5  offset = course number - 1
 ;   SCHOLAR_FLAG  : DB 10 DUP(0)      offset = index, 1 = has a scholarship
 ;   SCHOLAR_PCT   : DB 10 DUP(0)      offset = index, discount percent 0-50
@@ -24,7 +24,7 @@
 ;   DS = ES = data segment, set once at start and never changed.
 ;   AX = general accumulator and routine return value.
 ;   DX = string offset argument for PRINT_STR (char for PRINT_CHAR).
-;   SI = array / string pointer (index * 20 for name slots).
+;   SI = array / string pointer (index * 21 for name slots).
 ;   DI = scratch index / pointer.  BX = scratch.  CX = loop count.
 ;   BP = a plain scratch register, NEVER used for memory addressing
 ;        (on 8086 [bp] would address the stack segment, not the data).
@@ -36,15 +36,15 @@ BOX_WIDTH EQU 38            ; columns between the frame corners
 data segment
     ; ---- student tables (parallel arrays, 10 slots) ----
     STUDENT_IDS     DW 10 DUP(0)        ; 16-bit IDs, 0 = empty slot
-    STUDENT_NAMES   DB 200 DUP('$')     ; 10 x 20-byte name slots
+    STUDENT_NAMES   DB 210 DUP('$')     ; 10 x 21-byte slots, 20 chars + terminator
     STUDENT_UNITS   DB 10 DUP(0)        ; enrolled units per student
     ENROLLED_MASK   DB 10 DUP(0)        ; bit i set = enrolled in course i+1
     SCHOLAR_FLAG    DB 10 DUP(0)        ; 1 = the student has a scholarship
     SCHOLAR_PCT     DB 10 DUP(0)        ; discount percent for scholars (0-50)
 
-    ; ---- course catalog (5 courses) ----
-    COURSE_UNITS    DB 3, 4, 3, 3, 2    ; units per course
-    COURSE_SLOTS    DB 5, 5, 5, 5, 5    ; seats left per course
+    ; ---- course catalog (8 courses) ----
+    COURSE_UNITS    DB 3, 4, 3, 3, 2, 6, 6, 4 ; units per course
+    COURSE_SLOTS    DB 5, 5, 5, 5, 5, 5, 5, 5 ; seats left per course
 
     ; ---- course text and pointer tables ----
     C1              DB 'CS101$'
@@ -52,17 +52,23 @@ data segment
     C3              DB 'CS103$'
     C4              DB 'CS104$'
     C5              DB 'CS105$'
+    C6              DB 'CS106$'
+    C7              DB 'CS107$'
+    C8              DB 'CS108$'
     T1              DB 'Intro to Computing$'
     T2              DB 'Assembly Lang$'
     T3              DB 'Data Structures$'
     T4              DB 'Computer Org$'
     T5              DB 'Discrete Math$'
-    COURSE_CODE_PTRS  DW C1, C2, C3, C4, C5  ; offset = course index * 2
-    COURSE_TITLE_PTRS DW T1, T2, T3, T4, T5  ; offset = course index * 2
+    T6              DB 'Algorithms$'
+    T7              DB 'Database Systems$'
+    T8              DB 'Networking$'
+    COURSE_CODE_PTRS  DW C1, C2, C3, C4, C5, C6, C7, C8 ; offset = course index * 2
+    COURSE_TITLE_PTRS DW T1, T2, T3, T4, T5, T6, T7, T8 ; offset = course index * 2
 
     ; ---- input buffers ----
     CRLF            DB 13, 10, '$'
-    NAME_BUF        DB 20, 0, 21 DUP(0) ; DOS 0Ah buffer: max 20, count, chars (1 spare)
+    NAME_BUF        DB 21, 0, 22 DUP(0) ; DOS 0Ah: 20 chars plus carriage return
     NUM_BUF         DB 7, 0, 8 DUP(0)   ; DOS 0Ah buffer: max 6 digits + CR
 
     ; ---- computation temps (scalars, not arrays) ----
@@ -70,13 +76,14 @@ data segment
     TEMP_TUITION    DW 0               ; tuition for the COR
     TEMP_MISC       DW 0               ; misc fee for the COR
     TEMP_DISC       DW 0               ; discount for the COR
+    YN_PROMPT       DW 0               ; prompt offset retained for strict Y/N retries
 
     ; ---- screen frames ----
     TITLE_MENU      DB '8086 STUDENT ENROLLMENT SYSTEM$'
     TITLE_REGISTER  DB 'REGISTER STUDENT$'
     TITLE_ENROLL    DB 'ENROLL SUBJECT$'
     TITLE_DROP      DB 'DROP SUBJECT$'
-    TITLE_COR       DB 'VIEW COR / FEES$'
+    TITLE_COR       DB 'CERTIFICATE OF REGISTRATION$'
 
     ; ---- menu entries (printed in a loop through the pointer table) ----
     M1              DB '[1]  Register Student$'
@@ -92,8 +99,8 @@ data segment
     MSG_ERR_WAIT    DB 'Press Enter to retry, any other key for menu... $'
     MSG_BAD_CHOICE  DB '[ERROR] Invalid choice', 13, 10, '$'
     MSG_ENTER_ID    DB 'Enter Student ID (1-65535): $'
-    MSG_ENTER_NAME  DB 'Enter Student Name (Max 19 chars): $'
-    MSG_BAD_NAME    DB '[ERROR] Name cannot be empty', 13, 10, '$'
+    MSG_ENTER_NAME  DB 'Enter Student Name (Max 20 chars): $'
+    MSG_BAD_NAME    DB '[ERROR] Use letters, spaces and periods only.', 13, 10, '$'
     MSG_OK          DB '[OK] Operation completed successfully.', 13, 10, '$'
     MSG_BAD_ID      DB '[ERROR] Invalid ID', 13, 10, '$'
     MSG_FULL        DB '[ERROR] Student list full', 13, 10, '$'
@@ -110,11 +117,11 @@ data segment
     MSG_SCHOLAR_MARK DB ' [scholar $'
     MSG_PCT_MARK    DB '%]$'
     MSG_CATALOG     DB 13, 10, '--- AVAILABLE COURSES ---', 13, 10, '$'
-    MSG_SELECT      DB 'Select Course Number (1-5): $'
-    MSG_SELECT_DROP DB 'Select Course Number to Drop (1-5): $'
+    MSG_SELECT      DB 'Select Course Number (1-8): $'
+    MSG_SELECT_DROP DB 'Select Course Number to Drop (1-8): $'
     MSG_DASH        DB ' - $'
     MSG_OPEN        DB ' ($'
-    MSG_U_CLOSE     DB 'u)$'
+    MSG_U_CLOSE     DB ' units)$'
     MSG_SLOTS       DB ' | Slots: $'
     MSG_ENROLLED    DB '[OK] Enrolled in $'
     MSG_ENROLL_TAIL DB ' units). Current Load: $'
@@ -124,6 +131,9 @@ data segment
     MSG_ENROLLED_LIST DB 13, 10, '--- ENROLLED SUBJECTS ---', 13, 10, '$'
     MSG_COR_ID      DB 'Student ID   : $'
     MSG_COR_NAME    DB 'Student Name : $'
+    MSG_SCHOLAR_STATUS DB 'Scholarship  : $'
+    MSG_YES_TEXT   DB 'Yes$'
+    MSG_NO_TEXT    DB 'No$'
     MSG_SUBJECTS    DB 13, 10, 'ENROLLED SUBJECTS:', 13, 10, '$'
     MSG_TOTAL_UNITS DB 'Total Units  : $'
     MSG_TUITION     DB 'Tuition Fee  : $'
@@ -134,6 +144,10 @@ data segment
     MSG_SCHOLAR     DB 'Scholarship? (Y/N): $'
     MSG_PCT         DB 'Enter discount percent (0-50): $'
     MSG_BAD_PCT     DB '[ERROR] Invalid percent (0-50 only)', 13, 10, '$'
+    MSG_BAD_YN      DB '[ERROR] Enter Y or N only.', 13, 10, '$'
+    MSG_COR_RULE    DB '----------------------------------------', 13, 10, '$'
+    MSG_COR_LINE    DB ' - $'
+    MSG_NUM_CLOSE   DB ') $'
     MSG_SUMMARY_Q   DB 'Print master summary? (Y/N): $'
     MSG_TOTAL_STUD  DB 'Total students : $'
     MSG_SLOTS_LEFT  DB ' slots left: $'
@@ -239,15 +253,15 @@ RS_RETRY_ID:
     jnc RS_DUP              ; taken if the ID already exists
     call FIND_FREE_SLOT     ; CF=1 impossible here (count < 10)
     mov ax, bx
-    mov cx, 20
-    mul cx                  ; AX = index * 20
+    mov cx, 21
+    mul cx                  ; AX = index * 21
     mov di, offset STUDENT_NAMES
     add di, ax              ; DI -> this student's name slot
     push bx                 ; keep the index
 RS_ASK_NAME:
     mov dx, offset MSG_ENTER_NAME
     call PRINT_STR
-    mov cx, 20              ; slot size (19 chars + '$')
+    mov cx, 21              ; slot size (20 chars + terminator)
     push di                 ; keep the slot start for a retry
     call READ_STRING        ; bounded read into ES:DI
     pop si                  ; SI = slot start
@@ -261,7 +275,29 @@ RS_CHECK_NAME:
     jmp RS_CHECK_NAME
 RS_CHECKED:
     cmp al, '$'
-    jne RS_NAME_OK          ; taken if the name is not empty
+    je RS_BAD_NAME          ; reject an empty or all-space name
+    mov di, si              ; DI scans the bounded name slot
+RS_NAME_SCAN:
+    mov al, [di]
+    cmp al, '$'
+    je RS_NAME_OK           ; accept after every character passes
+    cmp al, 'A'
+    jb RS_NAME_OTHER
+    cmp al, 'Z'
+    jbe RS_NAME_NEXT
+    cmp al, 'a'
+    jb RS_NAME_OTHER
+    cmp al, 'z'
+    jbe RS_NAME_NEXT
+RS_NAME_OTHER:
+    cmp al, ' '
+    je RS_NAME_NEXT         ; spaces are allowed
+    cmp al, '.'
+    jne RS_BAD_NAME         ; reject digits and punctuation except period
+RS_NAME_NEXT:
+    inc di
+    jmp RS_NAME_SCAN
+RS_BAD_NAME:
     mov dx, offset MSG_BAD_NAME
     call PRINT_STR
     mov di, si              ; back to the slot start
@@ -352,7 +388,7 @@ ES_RETRY_COURSE:
     jc ES_BAD_COURSE        ; taken if not numeric
     cmp ax, 1
     jb ES_BAD_COURSE        ; taken if below 1
-    cmp ax, 5
+    cmp ax, 8
     ja ES_BAD_COURSE        ; taken if above 5
     mov di, ax
     dec di                  ; DI = course index 0..4
@@ -468,8 +504,8 @@ DS_SHOW:
     call PRINT_NEWLINE
 DS_SHOW_NEXT:
     inc di
-    cmp di, 5
-    jb DS_SHOW              ; repeats for all 5 courses
+    cmp di, 8
+    jb DS_SHOW              ; repeats for all 8 courses
 DS_RETRY_COURSE:
     mov dx, offset MSG_SELECT_DROP
     call PRINT_STR
@@ -477,7 +513,7 @@ DS_RETRY_COURSE:
     jc DS_BAD_COURSE        ; taken if not numeric
     cmp ax, 1
     jb DS_BAD_COURSE        ; taken if below 1
-    cmp ax, 5
+    cmp ax, 8
     ja DS_BAD_COURSE        ; taken if above 5
     mov di, ax
     dec di                  ; DI = course index
@@ -552,6 +588,9 @@ VC_RETRY_ID:
     call FIND_STUDENT
     jc VC_NOT_FOUND         ; taken if the ID is not registered
     mov bp, bx              ; BP = student index
+    call CLEAR_SCREEN       ; start the COR on a clean page
+    mov dx, offset TITLE_COR
+    call PRINT_TITLE
     ; header: ID and name
     mov dx, offset MSG_COR_ID
     call PRINT_STR
@@ -563,12 +602,14 @@ VC_RETRY_ID:
     mov dx, offset MSG_COR_NAME
     call PRINT_STR
     mov ax, bp
-    mov cx, 20
-    mul cx                  ; AX = index * 20 = name offset
+    mov cx, 21
+    mul cx                  ; AX = index * 21 = name offset
     mov dx, offset STUDENT_NAMES
     add dx, ax
     call PRINT_STR
     call PRINT_NEWLINE
+    mov dx, offset MSG_COR_RULE
+    call PRINT_STR
     ; subject rows, and the total units
     mov dx, offset MSG_SUBJECTS
     call PRINT_STR
@@ -581,16 +622,20 @@ VC_ROWS:
     mov bx, bp
     test ENROLLED_MASK[bx], al
     jz VC_ROWS_NEXT         ; taken if this course is not enrolled
+    mov dx, offset MSG_COR_LINE
+    call PRINT_STR
     mov bx, di
-    call PRINT_COURSE       ; print "CSxxx - Title (Nu)"
+    call PRINT_COURSE       ; print code, title and units
     call PRINT_NEWLINE
     xor ah, ah
     mov al, COURSE_UNITS[di]
     add TEMP_UNITS, ax      ; add this course to the total
 VC_ROWS_NEXT:
     inc di
-    cmp di, 5
-    jb VC_ROWS              ; repeats for all 5 courses
+    cmp di, 8
+    jb VC_ROWS              ; repeats for all 8 courses
+    mov dx, offset MSG_COR_RULE
+    call PRINT_STR
     ; tuition = units * 500
     mov ax, TEMP_UNITS
     mov bx, 500
@@ -617,6 +662,19 @@ VC_MISC_DONE:
     div bx                  ; AX = DX:AX / 100 = discount
     mov TEMP_DISC, ax
 VC_PRINT:
+    ; show scholarship status before the fee rows
+    mov dx, offset MSG_SCHOLAR_STATUS
+    call PRINT_STR
+    mov bx, bp
+    cmp SCHOLAR_FLAG[bx], 0
+    je VC_PRINT_NO_SCHOLAR
+    mov dx, offset MSG_YES_TEXT
+    jmp VC_PRINT_SCHOLAR_TEXT
+VC_PRINT_NO_SCHOLAR:
+    mov dx, offset MSG_NO_TEXT
+VC_PRINT_SCHOLAR_TEXT:
+    call PRINT_STR
+    call PRINT_NEWLINE
     ; itemized table, numbers right-aligned to 5 columns
     mov dx, offset MSG_TOTAL_UNITS
     call PRINT_STR
@@ -679,8 +737,8 @@ VC_SUM:
     call PRINT_NUM
     call PRINT_NEWLINE
     inc di
-    cmp di, 5
-    jb VC_SUM               ; repeats for all 5 courses
+    cmp di, 8
+    jb VC_SUM               ; repeats for all 8 courses
 VC_DONE:
     call WAIT_KEY           ; let the user read the result
     ret
@@ -1097,8 +1155,8 @@ SS_LOOP:
     mov dx, offset MSG_TWO_SP
     call PRINT_STR          ; two spaces
     mov ax, di
-    mov cx, 20
-    mul cx                  ; AX = index * 20 = name offset
+    mov cx, 21
+    mul cx                  ; AX = index * 21 = name offset
     mov dx, offset STUDENT_NAMES
     add dx, ax
     call PRINT_STR          ; the name
@@ -1125,13 +1183,18 @@ SHOW_STUDENTS ENDP
 ; IN : none
 ; OUT: none
 ; USES: AX, BX, DX
-; JUMPS: loop over the 5 courses
+; JUMPS: loop over the 8 courses
 PRINT_CATALOG PROC
     mov dx, offset MSG_CATALOG
     call PRINT_STR
     mov bx, 0               ; BX = course index
 PC_LOOP:
-    call PRINT_COURSE       ; "CSxxx - Title (Nu)"
+    mov ax, bx
+    inc ax                  ; AX = visible course number
+    call PRINT_NUM
+    mov dx, offset MSG_NUM_CLOSE
+    call PRINT_STR
+    call PRINT_COURSE       ; print selected course details
     mov dx, offset MSG_SLOTS
     call PRINT_STR
     xor ah, ah
@@ -1139,8 +1202,8 @@ PC_LOOP:
     call PRINT_NUM
     call PRINT_NEWLINE
     inc bx
-    cmp bx, 5
-    jb PC_LOOP              ; repeats for all 5 courses
+    cmp bx, 8
+    jb PC_LOOP              ; repeats for all 8 courses
     ret
 PRINT_CATALOG ENDP
 
@@ -1190,19 +1253,26 @@ PRINT_COURSE_CODE ENDP
 ; USES: AX, BX, DX
 ; JUMPS: yes answers
 READ_YN PROC
-    call PRINT_STR          ; the prompt
+    mov YN_PROMPT, dx       ; save prompt before the retry loop
+RY_READ:
+    mov dx, YN_PROMPT       ; restore prompt for every attempt
+    call PRINT_STR
     call READ_KEY           ; AL = key, no echo
-    mov bl, al              ; BL keeps the key
-    call PRINT_CHAR         ; echo it
+    mov bl, al              ; BL keeps the answer
+    call PRINT_CHAR         ; echo the answer
     call PRINT_NEWLINE
-    cmp bl, 'y'
-    je RY_YES               ; taken for lowercase y
     cmp bl, 'Y'
-    je RY_YES               ; taken for uppercase Y
-    stc                     ; no
+    je RY_YES               ; taken only for uppercase Y
+    cmp bl, 'N'
+    je RY_NO                ; taken only for uppercase N
+    mov dx, offset MSG_BAD_YN
+    call PRINT_STR
+    jmp RY_READ             ; retry until exact uppercase Y or N
+RY_NO:
+    stc                     ; uppercase N means no
     ret
 RY_YES:
-    clc                     ; yes
+    clc                     ; uppercase Y means yes
     ret
 READ_YN ENDP
 
