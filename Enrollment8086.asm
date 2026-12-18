@@ -3,7 +3,7 @@
 ; PLATFORM: emu8086, Intel 8086 16-bit, DOS console program (.exe)
 ;
 ; WHAT IT DOES
-;   Registers students (ID + name), enrolls and drops subjects with
+;   Registers students (text ID + name), enrolls and drops subjects with
 ;   unit, duplicate and slot checks, then prints a Certificate of
 ;   Registration with tuition, misc fee, optional scholarship discount
 ;   and a master summary.  Every screen starts with a cleared console
@@ -11,72 +11,84 @@
 ;   result can be read before the menu returns.
 ;
 ; .DATA ARRAYS (offset formulas)
-;   STUDENT_IDS   : DW 10 DUP(0)      offset = index * 2   (0 = empty slot)
-;   STUDENT_NAMES : DB 210 DUP('$')   offset = index * 21  (20 chars + terminator)
+;   STUDENT_IDS   : DB 60 DUP(0)      offset = index * 6   (6 text chars, 0 = empty)
+;   STUDENT_NAMES : DB 210 DUP('$')   offset = index * 21  (20 chars + '$')
 ;   STUDENT_UNITS : DB 10 DUP(0)      offset = index
-;   ENROLLED_MASK : DB 10 DUP(0)      offset = index, bit i = course i+1
-;   COURSE_UNITS  : DB 3, 4, 3, 3, 2, 6, 6, 4  offset = course number - 1
-;   COURSE_SLOTS  : DB 5, 5, 5, 5, 5  offset = course number - 1
+;   ENROLLED_MASK : DW 10 DUP(0)      offset = index * 2, bit i = course i+1
 ;   SCHOLAR_FLAG  : DB 10 DUP(0)      offset = index, 1 = has a scholarship
 ;   SCHOLAR_PCT   : DB 10 DUP(0)      offset = index, discount percent 0-50
+;   COURSE_UNITS  : DB 3,4,3,6,...    offset = course number - 1
+;   COURSE_SLOTS  : DB 5,5,4,2,...    offset = course number - 1
+;   COURSE_CAP    : same as the starting slots, used to rebuild them
 ;
 ; REGISTER CONVENTIONS (whole program)
 ;   DS = ES = data segment, set once at start and never changed.
 ;   AX = general accumulator and routine return value.
 ;   DX = string offset argument for PRINT_STR (char for PRINT_CHAR).
-;   SI = array / string pointer (index * 21 for name slots).
+;   SI = array / string pointer (index * 6 for ID slots, index * 21 for names).
 ;   DI = scratch index / pointer.  BX = scratch.  CX = loop count.
 ;   BP = a plain scratch register, NEVER used for memory addressing
 ;        (on 8086 [bp] would address the stack segment, not the data).
 ;   Helpers may clobber AX, and DX where their header says so;
 ;   callers PUSH what they need to keep.
 
-BOX_WIDTH EQU 38            ; columns between the frame corners
+BOX_WIDTH    EQU 38          ; columns between the frame corners
+COURSE_COUNT EQU 10          ; catalog size (the 16-bit mask fits it)
+NAME_LEN     EQU 20          ; characters in a name
+NAME_SLOT    EQU 21          ; name slot: 20 chars + the '$' terminator
+ID_LEN       EQU 6           ; characters in a Student ID field
+UNIT_LIMIT   EQU 18          ; maximum units per student
 
 data segment
     ; ---- student tables (parallel arrays, 10 slots) ----
-    STUDENT_IDS     DW 10 DUP(0)        ; 16-bit IDs, 0 = empty slot
-    STUDENT_NAMES   DB 210 DUP('$')     ; 10 x 21-byte slots, 20 chars + terminator
+    STUDENT_IDS     DB 60 DUP(0)        ; 10 x 6 text chars, 0 = empty slot
+    STUDENT_NAMES   DB 210 DUP('$')     ; 10 x 21-byte name slots (20 + '$')
     STUDENT_UNITS   DB 10 DUP(0)        ; enrolled units per student
-    ENROLLED_MASK   DB 10 DUP(0)        ; bit i set = enrolled in course i+1
+    ENROLLED_MASK   DW 10 DUP(0)        ; bit i set = enrolled in course i+1
     SCHOLAR_FLAG    DB 10 DUP(0)        ; 1 = the student has a scholarship
     SCHOLAR_PCT     DB 10 DUP(0)        ; discount percent for scholars (0-50)
 
-    ; ---- course catalog (8 courses) ----
-    COURSE_UNITS    DB 3, 4, 3, 3, 2, 6, 6, 4 ; units per course
-    COURSE_SLOTS    DB 5, 5, 5, 5, 5, 5, 5, 5 ; seats left per course
+    ; ---- course catalog (10 courses, varied departments) ----
+    COURSE_UNITS    DB 3, 4, 3, 6, 3, 2, 2, 6, 6, 3   ; units per course
+    COURSE_SLOTS    DB 5, 5, 4, 2, 5, 5, 5, 3, 3, 4   ; seats left per course
+    COURSE_CAP      DB 5, 5, 4, 2, 5, 5, 5, 3, 3, 4   ; original seats
 
     ; ---- course text and pointer tables ----
     C1              DB 'CS101$'
     C2              DB 'CS102$'
     C3              DB 'CS103$'
     C4              DB 'CS104$'
-    C5              DB 'CS105$'
-    C6              DB 'CS106$'
-    C7              DB 'CS107$'
-    C8              DB 'CS108$'
+    C5              DB 'MATH101$'
+    C6              DB 'GE101$'
+    C7              DB 'PE101$'
+    C8              DB 'PHYS101$'
+    C9              DB 'CS105$'
+    C10             DB 'CS106$'
     T1              DB 'Intro to Computing$'
-    T2              DB 'Assembly Lang$'
+    T2              DB 'Assembly Language$'
     T3              DB 'Data Structures$'
-    T4              DB 'Computer Org$'
-    T5              DB 'Discrete Math$'
-    T6              DB 'Algorithms$'
-    T7              DB 'Database Systems$'
-    T8              DB 'Networking$'
-    COURSE_CODE_PTRS  DW C1, C2, C3, C4, C5, C6, C7, C8 ; offset = course index * 2
-    COURSE_TITLE_PTRS DW T1, T2, T3, T4, T5, T6, T7, T8 ; offset = course index * 2
+    T4              DB 'Computer Organization$'
+    T5              DB 'Discrete Mathematics$'
+    T6              DB 'Purposive Communication$'
+    T7              DB 'Physical Education$'
+    T8              DB 'Physics for Computing$'
+    T9              DB 'Operating Systems$'
+    T10             DB 'Database Systems$'
+    COURSE_CODE_PTRS  DW C1, C2, C3, C4, C5, C6, C7, C8, C9, C10  ; offset = index * 2
+    COURSE_TITLE_PTRS DW T1, T2, T3, T4, T5, T6, T7, T8, T9, T10 ; offset = index * 2
 
     ; ---- input buffers ----
     CRLF            DB 13, 10, '$'
-    NAME_BUF        DB 21, 0, 22 DUP(0) ; DOS 0Ah: 20 chars plus carriage return
+    NAME_BUF        DB 21, 0, 22 DUP(0) ; DOS 0Ah buffer: max 20, count, chars (1 spare)
     NUM_BUF         DB 7, 0, 8 DUP(0)   ; DOS 0Ah buffer: max 6 digits + CR
+    ID_TEMP         DB 8 DUP(' ')      ; typed ID, 6 digits + 1 overflow probe + spare
 
     ; ---- computation temps (scalars, not arrays) ----
     TEMP_UNITS      DW 0               ; total units shown in the COR
     TEMP_TUITION    DW 0               ; tuition for the COR
     TEMP_MISC       DW 0               ; misc fee for the COR
     TEMP_DISC       DW 0               ; discount for the COR
-    YN_PROMPT       DW 0               ; prompt offset retained for strict Y/N retries
+    YN_PROMPT       DW 0               ; prompt kept for the Y/N retry loop
 
     ; ---- screen frames ----
     TITLE_MENU      DB '8086 STUDENT ENROLLMENT SYSTEM$'
@@ -84,6 +96,7 @@ data segment
     TITLE_ENROLL    DB 'ENROLL SUBJECT$'
     TITLE_DROP      DB 'DROP SUBJECT$'
     TITLE_COR       DB 'CERTIFICATE OF REGISTRATION$'
+    TITLE_SUMMARY   DB 'MASTER SUMMARY$'
 
     ; ---- menu entries (printed in a loop through the pointer table) ----
     M1              DB '[1]  Register Student$'
@@ -98,11 +111,12 @@ data segment
     MSG_CONTINUE    DB 13, 10, 'Press any key to continue... $'
     MSG_ERR_WAIT    DB 'Press Enter to retry, any other key for menu... $'
     MSG_BAD_CHOICE  DB '[ERROR] Invalid choice', 13, 10, '$'
-    MSG_ENTER_ID    DB 'Enter Student ID (1-65535): $'
+    MSG_ENTER_ID    DB 'Enter Student ID (1-6 digits): $'
     MSG_ENTER_NAME  DB 'Enter Student Name (Max 20 chars): $'
-    MSG_BAD_NAME    DB '[ERROR] Use letters, spaces and periods only.', 13, 10, '$'
+    MSG_BAD_NAME    DB '[ERROR] Name must be letters, spaces or period only', 13, 10, '$'
+    MSG_DUP_NAME    DB '[ERROR] Name already registered', 13, 10, '$'
     MSG_OK          DB '[OK] Operation completed successfully.', 13, 10, '$'
-    MSG_BAD_ID      DB '[ERROR] Invalid ID', 13, 10, '$'
+    MSG_BAD_ID      DB '[ERROR] Invalid ID (1-6 digits)', 13, 10, '$'
     MSG_FULL        DB '[ERROR] Student list full', 13, 10, '$'
     MSG_DUP_ID      DB '[ERROR] Duplicate ID', 13, 10, '$'
     MSG_NOT_FOUND   DB '[ERROR] Student not found', 13, 10, '$'
@@ -117,11 +131,13 @@ data segment
     MSG_SCHOLAR_MARK DB ' [scholar $'
     MSG_PCT_MARK    DB '%]$'
     MSG_CATALOG     DB 13, 10, '--- AVAILABLE COURSES ---', 13, 10, '$'
-    MSG_SELECT      DB 'Select Course Number (1-8): $'
-    MSG_SELECT_DROP DB 'Select Course Number to Drop (1-8): $'
+    MSG_SELECT      DB 'Select Course Number (1-10): $'
+    MSG_SELECT_DROP DB 'Select Course Number to Drop (1-10): $'
     MSG_DASH        DB ' - $'
+    MSG_OPEN_NUM    DB '[$'
+    MSG_CLOSE_NUM   DB ']  $'
     MSG_OPEN        DB ' ($'
-    MSG_U_CLOSE     DB ' units)$'
+    MSG_U_CLOSE     DB 'u)$'
     MSG_SLOTS       DB ' | Slots: $'
     MSG_ENROLLED    DB '[OK] Enrolled in $'
     MSG_ENROLL_TAIL DB ' units). Current Load: $'
@@ -131,9 +147,10 @@ data segment
     MSG_ENROLLED_LIST DB 13, 10, '--- ENROLLED SUBJECTS ---', 13, 10, '$'
     MSG_COR_ID      DB 'Student ID   : $'
     MSG_COR_NAME    DB 'Student Name : $'
-    MSG_SCHOLAR_STATUS DB 'Scholarship  : $'
-    MSG_YES_TEXT   DB 'Yes$'
-    MSG_NO_TEXT    DB 'No$'
+    MSG_COR_SCHOLAR DB 'Scholarship  : $'
+    MSG_SCHOLAR_YES DB 'YES ($'
+    MSG_SCHOLAR_NO  DB 'NONE$'
+    MSG_PCT_END     DB '% discount)$'
     MSG_SUBJECTS    DB 13, 10, 'ENROLLED SUBJECTS:', 13, 10, '$'
     MSG_TOTAL_UNITS DB 'Total Units  : $'
     MSG_TUITION     DB 'Tuition Fee  : $'
@@ -146,11 +163,11 @@ data segment
     MSG_BAD_PCT     DB '[ERROR] Invalid percent (0-50 only)', 13, 10, '$'
     MSG_BAD_YN      DB '[ERROR] Enter Y or N only.', 13, 10, '$'
     MSG_COR_RULE    DB '----------------------------------------', 13, 10, '$'
-    MSG_COR_LINE    DB ' - $'
-    MSG_NUM_CLOSE   DB ') $'
     MSG_SUMMARY_Q   DB 'Print master summary? (Y/N): $'
-    MSG_TOTAL_STUD  DB 'Total students : $'
-    MSG_SLOTS_LEFT  DB ' slots left: $'
+    MSG_TOTAL_STUD  DB 'Students registered : $'
+    MSG_SUM_UNITS   DB 'Total enrolled units: $'
+    MSG_SUM_TUITION DB 'Total tuition       : $'
+    MSG_ENR         DB '  Enr: $'
 ends
 
 stack segment
@@ -227,12 +244,12 @@ DO_EXIT:
     int 21h
 
 ; REGISTER_STUDENT  (flowchart 02, menu option 1)
-; PURPOSE: read and validate an ID, reject duplicates and a full table,
-;          read a bounded name, and store the new record.
+; PURPOSE: read and validate an ID (1-6 digits, text), reject duplicates
+;          and a full table, read a bounded name, and store the record.
 ; IN : none
 ; OUT: none
 ; USES: AX, BX, CX, DX, SI, DI, BP
-; JUMPS: bad ID, full table, duplicate ID
+; JUMPS: bad ID, full table, duplicate ID, bad name, duplicate name
 REGISTER_STUDENT PROC
     call CLEAR_SCREEN
     mov dx, offset TITLE_REGISTER
@@ -240,20 +257,16 @@ REGISTER_STUDENT PROC
 RS_RETRY_ID:
     mov dx, offset MSG_ENTER_ID
     call PRINT_STR
-    call READ_NUM
-    jc RS_BAD_ID            ; taken if the ID is not numeric or too big
-    cmp ax, 1000
-    jb RS_BAD_ID            ; taken if the ID has fewer than 4 digits
-    mov bp, ax              ; BP keeps the ID
+    call READ_ID
+    jc RS_BAD_ID            ; taken if the ID is empty, not digits, or too long
     call COUNT_STUDENTS
     cmp ax, 10
     jae RS_FULL             ; taken if all 10 slots are used
-    mov ax, bp
     call FIND_STUDENT
     jnc RS_DUP              ; taken if the ID already exists
     call FIND_FREE_SLOT     ; CF=1 impossible here (count < 10)
     mov ax, bx
-    mov cx, 21
+    mov cx, NAME_SLOT
     mul cx                  ; AX = index * 21
     mov di, offset STUDENT_NAMES
     add di, ax              ; DI -> this student's name slot
@@ -261,60 +274,46 @@ RS_RETRY_ID:
 RS_ASK_NAME:
     mov dx, offset MSG_ENTER_NAME
     call PRINT_STR
-    mov cx, 21              ; slot size (20 chars + terminator)
-    push di                 ; keep the slot start for a retry
+    mov cx, NAME_SLOT
     call READ_STRING        ; bounded read into ES:DI
-    pop si                  ; SI = slot start
-    ; reject an empty or all-space name
-    mov di, si
-RS_CHECK_NAME:
-    mov al, [di]
-    cmp al, ' '
-    jne RS_CHECKED          ; taken at the first non-space char
-    inc di
-    jmp RS_CHECK_NAME
-RS_CHECKED:
-    cmp al, '$'
-    je RS_BAD_NAME          ; reject an empty or all-space name
-    mov di, si              ; DI scans the bounded name slot
-RS_NAME_SCAN:
-    mov al, [di]
-    cmp al, '$'
-    je RS_NAME_OK           ; accept after every character passes
-    cmp al, 'A'
-    jb RS_NAME_OTHER
-    cmp al, 'Z'
-    jbe RS_NAME_NEXT
-    cmp al, 'a'
-    jb RS_NAME_OTHER
-    cmp al, 'z'
-    jbe RS_NAME_NEXT
-RS_NAME_OTHER:
-    cmp al, ' '
-    je RS_NAME_NEXT         ; spaces are allowed
-    cmp al, '.'
-    jne RS_BAD_NAME         ; reject digits and punctuation except period
-RS_NAME_NEXT:
-    inc di
-    jmp RS_NAME_SCAN
-RS_BAD_NAME:
+    call TRIM_NAME          ; no leading / repeated spaces
+    call VALIDATE_NAME
+    jnc RS_NAME_CHARS_OK    ; taken if letters, spaces and '.' only, not empty
     mov dx, offset MSG_BAD_NAME
     call PRINT_STR
-    mov di, si              ; back to the slot start
+    jmp RS_ASK_NAME
+RS_NAME_CHARS_OK:
+    call CHECK_DUP_NAME
+    jnc RS_NAME_OK          ; taken if no other student has that name
+    mov dx, offset MSG_DUP_NAME
+    call PRINT_STR
     jmp RS_ASK_NAME
 RS_NAME_OK:
-    pop bx                  ; BX = index again
-    ; store the ID and reset the student's counters
-    mov ax, bp              ; AX = ID
-    mov si, bx
-    add si, si              ; SI = index * 2 = ID offset
-    mov STUDENT_IDS[si], ax
+    pop bx                  ; BX = index
+    ; store the ID text exactly as typed (leading zeros are kept)
+    mov ax, bx
+    mov cx, ID_LEN
+    mul cx                  ; AX = index * 6
+    mov di, offset STUDENT_IDS
+    add di, ax              ; DI -> this student's ID slot
+    mov si, offset ID_TEMP
+    mov cx, ID_LEN
+RS_COPY_ID:
+    mov al, [si]
+    mov [di], al
+    inc si
+    inc di
+    loop RS_COPY_ID
+    ; reset the student's counters
     mov STUDENT_UNITS[bx], 0
-    mov ENROLLED_MASK[bx], 0
+    mov ax, bx
+    add ax, ax              ; AX = index * 2 = mask offset
+    mov si, ax
+    mov ENROLLED_MASK[si], 0
     mov SCHOLAR_FLAG[bx], 0
     mov SCHOLAR_PCT[bx], 0
-    mov bp, bx              ; BP = index (the ID is stored now)
     ; scholarship, asked here and stored with the student
+    mov bp, bx              ; BP = index
     mov dx, offset MSG_SCHOLAR
     call READ_YN            ; CF = 0 for yes
     jc RS_DONE              ; taken if the student has no scholarship
@@ -373,10 +372,8 @@ ENROLL_SUBJECT PROC
 ES_RETRY_ID:
     mov dx, offset MSG_ENTER_ID
     call PRINT_STR
-    call READ_NUM
-    jc ES_NOT_FOUND         ; taken if not numeric: treated as not found
-    cmp ax, 1000
-    jb ES_NOT_FOUND         ; taken if fewer than 4 digits
+    call READ_ID
+    jc ES_NOT_FOUND         ; taken if invalid: treated as not found
     call FIND_STUDENT
     jc ES_NOT_FOUND         ; taken if the ID is not registered
     mov bp, bx              ; BP = student index (register use only)
@@ -388,29 +385,34 @@ ES_RETRY_COURSE:
     jc ES_BAD_COURSE        ; taken if not numeric
     cmp ax, 1
     jb ES_BAD_COURSE        ; taken if below 1
-    cmp ax, 8
-    ja ES_BAD_COURSE        ; taken if above 5
+    cmp ax, COURSE_COUNT
+    ja ES_BAD_COURSE        ; taken if above 10
     mov di, ax
-    dec di                  ; DI = course index 0..4
+    dec di                  ; DI = course index 0..9
     cmp COURSE_SLOTS[di], 0
     je ES_NO_SLOTS          ; taken if the course has no seats left
     ; duplicate check: TEST the course bit in the student's mask
     mov cx, di
-    mov al, 1
-    shl al, cl              ; AL = bit for this course
+    mov ax, 1
+    shl ax, cl              ; AX = bit for this course
     mov bx, bp
-    test ENROLLED_MASK[bx], al
+    add bx, bx              ; BX = index * 2 = mask offset
+    test ENROLLED_MASK[bx], ax
     jnz ES_DUP_SUBJ         ; taken if the bit is already set
     ; unit limit: units + course units must stay 18 or below
+    mov bx, bp              ; BX = student index (units offset)
     mov al, STUDENT_UNITS[bx]
     add al, COURSE_UNITS[di] ; AL = new load (max 18 + 6, no byte carry)
-    cmp al, 18
+    cmp al, UNIT_LIMIT
     ja ES_UNIT_LIMIT        ; taken if the load would pass 18
     ; enroll: set the mask bit, add the units, take a slot
-    mov al, 1
+    mov ax, 1
     mov cx, di
-    shl al, cl              ; AL = bit for this course
-    or ENROLLED_MASK[bx], al
+    shl ax, cl              ; AX = bit for this course
+    mov bx, bp
+    add bx, bx              ; BX = mask offset
+    or ENROLLED_MASK[bx], ax
+    mov bx, bp
     mov al, COURSE_UNITS[di]
     add STUDENT_UNITS[bx], al
     dec COURSE_SLOTS[di]
@@ -481,10 +483,8 @@ DROP_SUBJECT PROC
 DS_RETRY_ID:
     mov dx, offset MSG_ENTER_ID
     call PRINT_STR
-    call READ_NUM
-    jc DS_NOT_FOUND         ; taken if not numeric: treated as not found
-    cmp ax, 1000
-    jb DS_NOT_FOUND         ; taken if fewer than 4 digits
+    call READ_ID
+    jc DS_NOT_FOUND         ; taken if invalid: treated as not found
     call FIND_STUDENT
     jc DS_NOT_FOUND         ; taken if the ID is not registered
     mov bp, bx              ; BP = student index
@@ -494,18 +494,26 @@ DS_RETRY_ID:
     mov di, 0               ; DI = course index
 DS_SHOW:
     mov cx, di
-    mov al, 1
-    shl al, cl              ; AL = bit for course DI
+    mov ax, 1
+    shl ax, cl              ; AX = bit for course DI
     mov bx, bp
-    test ENROLLED_MASK[bx], al
+    add bx, bx              ; BX = mask offset
+    test ENROLLED_MASK[bx], ax
     jz DS_SHOW_NEXT         ; taken if this course is not enrolled
+    mov dx, offset MSG_OPEN_NUM
+    call PRINT_STR
+    mov ax, di
+    inc ax
+    call PRINT_NUM          ; the course number
+    mov dx, offset MSG_CLOSE_NUM
+    call PRINT_STR
     mov bx, di
     call PRINT_COURSE       ; print "CSxxx - Title (Nu)"
     call PRINT_NEWLINE
 DS_SHOW_NEXT:
     inc di
-    cmp di, 8
-    jb DS_SHOW              ; repeats for all 8 courses
+    cmp di, COURSE_COUNT
+    jb DS_SHOW              ; repeats for all courses
 DS_RETRY_COURSE:
     mov dx, offset MSG_SELECT_DROP
     call PRINT_STR
@@ -513,21 +521,23 @@ DS_RETRY_COURSE:
     jc DS_BAD_COURSE        ; taken if not numeric
     cmp ax, 1
     jb DS_BAD_COURSE        ; taken if below 1
-    cmp ax, 8
-    ja DS_BAD_COURSE        ; taken if above 5
+    cmp ax, COURSE_COUNT
+    ja DS_BAD_COURSE        ; taken if above 10
     mov di, ax
     dec di                  ; DI = course index
     ; enrolled check
     mov cx, di
-    mov al, 1
-    shl al, cl              ; AL = bit for this course
+    mov ax, 1
+    shl ax, cl              ; AX = bit for this course
     mov bx, bp
-    test ENROLLED_MASK[bx], al
+    add bx, bx              ; BX = mask offset
+    test ENROLLED_MASK[bx], ax
     jz DS_NOT_ENROLLED      ; taken if the bit is clear
     ; drop: clear the bit (mask AND NOT bit), subtract units, restore slot
-    mov ah, al
-    not ah                  ; AH = everything but this course
-    and ENROLLED_MASK[bx], ah
+    mov dx, ax
+    not dx                  ; DX = everything but this course
+    and ENROLLED_MASK[bx], dx
+    mov bx, bp              ; BX = student index (units offset)
     mov al, COURSE_UNITS[di]
     sub STUDENT_UNITS[bx], al
     inc COURSE_SLOTS[di]
@@ -567,12 +577,13 @@ DS_NOT_ENROLLED:
 DROP_SUBJECT ENDP
 
 ; VIEW_COR_FEES  (flowchart 05 and 06, menu option 4)
-; PURPOSE: print the COR table (courses, units, tuition, misc, discount,
-;          total) and optionally the master summary.
+; PURPOSE: clear the screen, show the student info, the enrolled subjects,
+;          then units, tuition, misc fee, scholarship discount and total.
+;          Offers the master summary at the end.
 ; IN : none
 ; OUT: none
 ; USES: AX, BX, CX, DX, SI, DI, BP
-; JUMPS: student not found, invalid percent, yes/no answers
+; JUMPS: student not found, bad percent, yes/no answers
 VIEW_COR_FEES PROC
     call CLEAR_SCREEN
     mov dx, offset TITLE_COR
@@ -581,61 +592,68 @@ VIEW_COR_FEES PROC
 VC_RETRY_ID:
     mov dx, offset MSG_ENTER_ID
     call PRINT_STR
-    call READ_NUM
-    jc VC_NOT_FOUND         ; taken if not numeric: treated as not found
-    cmp ax, 1000
-    jb VC_NOT_FOUND         ; taken if fewer than 4 digits
+    call READ_ID
+    jc VC_NOT_FOUND         ; taken if invalid: treated as not found
     call FIND_STUDENT
     jc VC_NOT_FOUND         ; taken if the ID is not registered
     mov bp, bx              ; BP = student index
-    call CLEAR_SCREEN       ; start the COR on a clean page
+    ; ---- the COR gets its own clean screen ----
+    call CLEAR_SCREEN
     mov dx, offset TITLE_COR
     call PRINT_TITLE
-    ; header: ID and name
+    ; user info first
     mov dx, offset MSG_COR_ID
     call PRINT_STR
-    mov si, bp
-    add si, si              ; SI = index * 2 = ID offset
-    mov ax, STUDENT_IDS[si]
-    call PRINT_NUM
+    mov ax, bp
+    mov cx, ID_LEN
+    mul cx                  ; AX = index * 6 = ID offset
+    mov dx, offset STUDENT_IDS
+    add dx, ax
+    call PRINT_ID
     call PRINT_NEWLINE
     mov dx, offset MSG_COR_NAME
     call PRINT_STR
     mov ax, bp
-    mov cx, 21
+    mov cx, NAME_SLOT
     mul cx                  ; AX = index * 21 = name offset
     mov dx, offset STUDENT_NAMES
     add dx, ax
-    call PRINT_STR
+    call PRINT_NAME
     call PRINT_NEWLINE
     mov dx, offset MSG_COR_RULE
-    call PRINT_STR
-    ; subject rows, and the total units
+    call PRINT_STR          ; rule under the student info
+    ; subjects next
     mov dx, offset MSG_SUBJECTS
     call PRINT_STR
     mov TEMP_UNITS, 0
     mov di, 0               ; DI = course index
 VC_ROWS:
     mov cx, di
-    mov al, 1
-    shl al, cl              ; AL = bit for course DI
+    mov ax, 1
+    shl ax, cl              ; AX = bit for course DI
     mov bx, bp
-    test ENROLLED_MASK[bx], al
+    add bx, bx              ; BX = mask offset
+    test ENROLLED_MASK[bx], ax
     jz VC_ROWS_NEXT         ; taken if this course is not enrolled
-    mov dx, offset MSG_COR_LINE
+    mov dx, offset MSG_OPEN_NUM
+    call PRINT_STR
+    mov ax, di
+    inc ax
+    call PRINT_NUM          ; the course number in the label
+    mov dx, offset MSG_CLOSE_NUM
     call PRINT_STR
     mov bx, di
-    call PRINT_COURSE       ; print code, title and units
+    call PRINT_COURSE       ; print "CSxxx - Title (Nu)"
     call PRINT_NEWLINE
     xor ah, ah
     mov al, COURSE_UNITS[di]
     add TEMP_UNITS, ax      ; add this course to the total
 VC_ROWS_NEXT:
     inc di
-    cmp di, 8
-    jb VC_ROWS              ; repeats for all 8 courses
+    cmp di, COURSE_COUNT
+    jb VC_ROWS              ; repeats for all courses
     mov dx, offset MSG_COR_RULE
-    call PRINT_STR
+    call PRINT_STR          ; rule before the fee block
     ; tuition = units * 500
     mov ax, TEMP_UNITS
     mov bx, 500
@@ -651,7 +669,7 @@ VC_MISC_DONE:
     mov TEMP_DISC, 0
     mov bx, bp
     cmp SCHOLAR_FLAG[bx], 0
-    je VC_PRINT             ; taken if the student is not a scholar
+    je VC_NO_DISC_CALC      ; taken if the student is not a scholar
     xor ah, ah
     mov al, SCHOLAR_PCT[bx]
     mov bx, ax              ; BX = percent (0-50, validated at registration)
@@ -661,20 +679,7 @@ VC_MISC_DONE:
     mov bx, 100
     div bx                  ; AX = DX:AX / 100 = discount
     mov TEMP_DISC, ax
-VC_PRINT:
-    ; show scholarship status before the fee rows
-    mov dx, offset MSG_SCHOLAR_STATUS
-    call PRINT_STR
-    mov bx, bp
-    cmp SCHOLAR_FLAG[bx], 0
-    je VC_PRINT_NO_SCHOLAR
-    mov dx, offset MSG_YES_TEXT
-    jmp VC_PRINT_SCHOLAR_TEXT
-VC_PRINT_NO_SCHOLAR:
-    mov dx, offset MSG_NO_TEXT
-VC_PRINT_SCHOLAR_TEXT:
-    call PRINT_STR
-    call PRINT_NEWLINE
+VC_NO_DISC_CALC:
     ; itemized table, numbers right-aligned to 5 columns
     mov dx, offset MSG_TOTAL_UNITS
     call PRINT_STR
@@ -699,9 +704,29 @@ VC_PRINT_SCHOLAR_TEXT:
     mov bl, 5
     call PRINT_NUM_PAD
     call PRINT_NEWLINE
+    ; scholarship line
+    mov dx, offset MSG_COR_SCHOLAR
+    call PRINT_STR
     mov bx, bp
     cmp SCHOLAR_FLAG[bx], 0
-    je VC_NO_DISC_LINE      ; taken if the student is not a scholar
+    je VC_SCH_NO           ; taken if the student is not a scholar
+    mov dx, offset MSG_SCHOLAR_YES
+    call PRINT_STR
+    xor ah, ah
+    mov al, SCHOLAR_PCT[bx]
+    call PRINT_NUM
+    mov dx, offset MSG_PCT_END
+    call PRINT_STR
+    call PRINT_NEWLINE
+    jmp VC_DISC_LINE
+VC_SCH_NO:
+    mov dx, offset MSG_SCHOLAR_NO
+    call PRINT_STR
+    call PRINT_NEWLINE
+VC_DISC_LINE:
+    mov bx, bp
+    cmp SCHOLAR_FLAG[bx], 0
+    je VC_NO_DISC_LINE     ; taken if the student is not a scholar
     mov dx, offset MSG_DISC
     call PRINT_STR
     mov ax, TEMP_DISC
@@ -721,24 +746,7 @@ VC_NO_DISC_LINE:
     mov dx, offset MSG_SUMMARY_Q
     call READ_YN
     jc VC_DONE              ; taken if the answer is no
-    mov dx, offset MSG_TOTAL_STUD
-    call PRINT_STR
-    call COUNT_STUDENTS
-    call PRINT_NUM
-    call PRINT_NEWLINE
-    mov di, 0
-VC_SUM:
-    mov bx, di
-    call PRINT_COURSE_CODE ; "CSxxx"
-    mov dx, offset MSG_SLOTS_LEFT
-    call PRINT_STR
-    xor ah, ah
-    mov al, COURSE_SLOTS[di]
-    call PRINT_NUM
-    call PRINT_NEWLINE
-    inc di
-    cmp di, 8
-    jb VC_SUM               ; repeats for all 8 courses
+    call PRINT_MASTER_SUMMARY
 VC_DONE:
     call WAIT_KEY           ; let the user read the result
     ret
@@ -749,6 +757,94 @@ VC_NOT_FOUND:
     jnc VC_RETRY_ID         ; taken when Enter was pressed
     ret
 VIEW_COR_FEES ENDP
+
+; PRINT_MASTER_SUMMARY
+; PURPOSE: print the overall totals, then a row per course with its
+;          remaining / original seats and how many students took it.
+; IN : none
+; OUT: none
+; USES: AX, BX, CX, DX, SI, DI
+; JUMPS: course loop, unit sum loop
+PRINT_MASTER_SUMMARY PROC
+    call CLEAR_SCREEN
+    mov dx, offset TITLE_SUMMARY
+    call PRINT_TITLE
+    ; total students, out of the 10 slots
+    mov dx, offset MSG_TOTAL_STUD
+    call PRINT_STR
+    call COUNT_STUDENTS
+    mov bl, 2
+    call PRINT_NUM_PAD
+    mov al, '/'
+    call PRINT_CHAR
+    mov ax, 10
+    mov bl, 2
+    call PRINT_NUM_PAD
+    call PRINT_NEWLINE
+    ; sum the units of every student
+    mov ax, 0               ; AX = total units
+    mov cx, 10
+    mov si, offset STUDENT_UNITS
+PMS_SUM:
+    xor bh, bh
+    mov bl, [si]
+    add ax, bx
+    inc si
+    loop PMS_SUM            ; repeats for all 10 students
+    mov TEMP_UNITS, ax
+    mov dx, offset MSG_SUM_UNITS
+    call PRINT_STR
+    mov ax, TEMP_UNITS
+    call PRINT_NUM
+    call PRINT_NEWLINE
+    ; total tuition = units * 500
+    mov ax, TEMP_UNITS
+    mov bx, 500
+    mul bx
+    mov TEMP_TUITION, ax
+    mov dx, offset MSG_SUM_TUITION
+    call PRINT_STR
+    mov ax, TEMP_TUITION
+    call PRINT_NUM
+    call PRINT_NEWLINE
+    call PRINT_NEWLINE
+    ; one row per course
+    mov di, 0               ; DI = course index
+PMS_LOOP:
+    mov dx, offset MSG_OPEN_NUM
+    call PRINT_STR
+    mov ax, di
+    inc ax
+    call PRINT_NUM          ; the course number
+    mov dx, offset MSG_CLOSE_NUM
+    call PRINT_STR
+    mov bx, di
+    call PRINT_COURSE       ; "CSxxx - Title (Nu)"
+    mov dx, offset MSG_SLOTS
+    call PRINT_STR
+    xor ah, ah
+    mov al, COURSE_SLOTS[di]
+    mov bl, 2
+    call PRINT_NUM_PAD
+    mov al, '/'
+    call PRINT_CHAR
+    xor ah, ah
+    mov al, COURSE_CAP[di]
+    mov bl, 2
+    call PRINT_NUM_PAD
+    mov dx, offset MSG_ENR
+    call PRINT_STR
+    xor ah, ah
+    mov al, COURSE_CAP[di]
+    sub al, COURSE_SLOTS[di] ; enrolled = capacity - slots left
+    mov bl, 2
+    call PRINT_NUM_PAD
+    call PRINT_NEWLINE
+    inc di
+    cmp di, COURSE_COUNT
+    jb PMS_LOOP             ; repeats for all courses
+    ret
+PRINT_MASTER_SUMMARY ENDP
 
 ; CLEAR_SCREEN
 ; PURPOSE: clear the console and put the cursor at the top-left.
@@ -926,23 +1022,25 @@ READ_KEY PROC
 READ_KEY ENDP
 
 ; READ_STRING
-; PURPOSE: read one line with DOS buffered input and store it
-;          '$'-terminated at ES:DI, bounded by the slot size.
+; PURPOSE: read one line with DOS buffered input and store the first CX
+;          characters at ES:DI, padding the rest of the slot with spaces.
 ;          Characters beyond the slot are discarded.
-; IN : DI = destination offset, CX = slot size in bytes (incl '$', max 20)
-; OUT: string stored at ES:DI; DI ends one past the '$'
-; USES: AX, CX, DX, SI, DI (CX and DI are pushed only around INT 21h)
+; IN : DI = destination offset, CX = slot size in chars (max 21)
+; OUT: the slot is filled (characters then spaces); DI is unchanged
+; USES: AX, CX, DX, SI (CX and DI are pushed only around INT 21h)
 ; JUMPS: CR ends the copy; the slot budget ends or skips the copy
 READ_STRING PROC
     push cx                 ; keep the slot size across INT 21h
     push di                 ; keep the destination across INT 21h
-    mov NAME_BUF, cl        ; buffer max = slot size (DOS counts the CR)
+    mov NAME_BUF, cl        ; buffer max = slot size
+    inc NAME_BUF            ; one more so the CR fits as well
     mov ah, 0Ah             ; DOS: buffered input with echo
     mov dx, offset NAME_BUF
     int 21h
     call PRINT_NEWLINE      ; emu8086 echoes no line break after 0Ah
     pop di                  ; DI = destination slot
     pop cx                  ; CX = slot size again
+    push di                 ; keep the slot start: STOSB moves DI on
     mov si, offset NAME_BUF+2 ; SI -> first typed character
     dec cx                  ; CX = chars we may store (slot - '$')
     jcxz COPY_DONE          ; taken if only the '$' fits
@@ -953,10 +1051,271 @@ COPY_LOOP:
     stosb                   ; store the char at ES:DI, DI moves on
     loop COPY_LOOP          ; repeats while the slot budget lasts
 COPY_DONE:
-    mov al, '$'
-    stosb                   ; terminate the stored string
+    jcxz PAD_DONE           ; taken if the slot is already full
+PAD_LOOP:
+    mov al, ' '
+    stosb                   ; pad the rest of the slot with spaces
+    loop PAD_LOOP           ; repeats for the remaining bytes
+PAD_DONE:
+    pop di                  ; DI = slot start again for the caller
     ret                     ; back to caller
 READ_STRING ENDP
+
+; READ_ID
+; PURPOSE: read a Student ID (1-6 digits) into ID_TEMP.
+; IN : none
+; OUT: ID_TEMP = 6 chars, space padded; CF = 1 if the ID is invalid
+; USES: AX, BX, CX, DX, SI, DI
+; JUMPS: validation result
+READ_ID PROC
+    mov di, offset ID_TEMP
+    mov cx, ID_LEN + 2      ; 6 digits + 1 probe digit + the '$' reserve
+    call READ_STRING
+    call VALIDATE_ID
+    ret
+READ_ID ENDP
+
+; VALIDATE_ID
+; PURPOSE: an ID is 1-6 digits (leading zeros count), nothing else.
+;          The probe character catches a 7+ digit entry that the bounded
+;          read would otherwise cut down to a valid-looking 6.
+; IN : ID_TEMP = the typed field (6 digits + probe)
+; OUT: CF = 0 valid, CF = 1 invalid
+; USES: AX, BX, CX, DX, SI
+; JUMPS: padding started, bad character, no digit, too many digits
+VALIDATE_ID PROC
+    mov si, offset ID_TEMP
+    mov cx, ID_LEN + 1      ; 6 digits + the overflow probe
+    mov bx, 0               ; BX = digit count
+    mov dx, 0               ; DL = 1 once the padding started
+VI_LOOP:
+    mov al, [si]
+    inc si
+    cmp al, ' '
+    je VI_SPACE             ; taken at the first padding space
+    cmp dl, 0
+    jne VI_BAD              ; taken if a digit comes after a space
+    cmp al, '0'
+    jb VI_BAD               ; taken below '0'
+    cmp al, '9'
+    ja VI_BAD               ; taken above '9'
+    inc bx
+    jmp VI_NEXT
+VI_SPACE:
+    mov dl, 1
+VI_NEXT:
+    loop VI_LOOP            ; repeats for all 7 chars
+    cmp bx, 0
+    je VI_BAD               ; taken if no digit was typed
+    cmp bx, ID_LEN
+    ja VI_BAD               ; taken if more than 6 digits were typed
+    clc                     ; valid
+    ret
+VI_BAD:
+    stc                     ; invalid
+    ret
+VALIDATE_ID ENDP
+
+; TRIM_NAME
+; PURPOSE: normalize a name slot in place: drop leading spaces and
+;          collapse repeated spaces to one, then pad with spaces again.
+; IN : DI = name slot offset (20 chars + '$')
+; OUT: the slot holds the clean name; DI is unchanged
+; USES: AX, BX, CX, DX, SI
+; JUMPS: all spaces, copy loop, padding
+TRIM_NAME PROC
+    push di
+    mov si, di              ; SI = read pointer
+    mov cx, NAME_LEN
+TN_SKIP:
+    jcxz TN_DONE
+    mov al, [si]
+    cmp al, ' '
+    jne TN_COPY             ; taken at the first real character
+    inc si
+    dec cx
+    jmp TN_SKIP
+TN_COPY:
+    mov bx, 0               ; BX = characters written
+TN_LOOP:
+    mov al, [si]
+    inc si
+    dec cx
+    mov [di], al
+    inc di
+    inc bx
+    cmp al, ' '
+    jne TN_MORE             ; taken if the char is not a space
+TN_SKIP2:
+    jcxz TN_PAD
+    mov al, [si]
+    cmp al, ' '
+    jne TN_MORE             ; taken at the next real character
+    inc si
+    dec cx
+    jmp TN_SKIP2
+TN_MORE:
+    jcxz TN_PAD
+    jmp TN_LOOP
+TN_PAD:
+    mov cx, NAME_LEN
+    sub cx, bx              ; CX = spaces still needed
+    jz TN_DONE
+TN_PAD_LOOP:
+    mov al, ' '
+    mov [di], al
+    inc di
+    loop TN_PAD_LOOP
+TN_DONE:
+    pop di
+    ret
+TRIM_NAME ENDP
+
+; VALIDATE_NAME
+; PURPOSE: a name must have letters, spaces or '.', and at least one
+;          letter (so "." alone or spaces alone are rejected).
+; IN : DI = name slot offset
+; OUT: CF = 0 valid, CF = 1 invalid
+; USES: AX, BX, CX, SI
+; JUMPS: bad character, no letter
+VALIDATE_NAME PROC
+    mov si, di              ; SI = scan pointer
+    mov cx, NAME_LEN
+    mov bx, 0               ; BX = letter count
+VN_LOOP:
+    mov al, [si]
+    inc si
+    cmp al, ' '
+    je VN_NEXT              ; space is allowed
+    cmp al, '.'
+    je VN_NEXT              ; '.' is the one allowed special (Mr. Ms.)
+    cmp al, 'A'
+    jb VN_BAD               ; taken below 'A' (digits, punctuation)
+    cmp al, 'Z'
+    jbe VN_LETTER           ; taken for A-Z
+    cmp al, 'a'
+    jb VN_BAD               ; taken between 'Z' and 'a'
+    cmp al, 'z'
+    ja VN_BAD               ; taken above 'z'
+VN_LETTER:
+    inc bx
+VN_NEXT:
+    loop VN_LOOP            ; repeats for all 20 chars
+    cmp bx, 0
+    je VN_BAD               ; taken if there is no letter at all
+    clc                     ; valid
+    ret
+VN_BAD:
+    stc                     ; invalid
+    ret
+VALIDATE_NAME ENDP
+
+; CHECK_DUP_NAME
+; PURPOSE: check whether a name already exists, ignoring case.
+;          The ID does not matter: the same name is rejected even
+;          under a different ID.
+; IN : DI = candidate name slot offset
+; OUT: CF = 1 if the name is already stored for any slot
+; USES: AX, BX, CX, DX, SI, DI (BP is saved)
+; JUMPS: empty slot, same slot, different name, all slots checked
+CHECK_DUP_NAME PROC
+    push bp
+    mov bp, di              ; BP = candidate offset
+    mov bx, 0               ; BX = slot index
+CDN_SLOT:
+    mov ax, bx
+    mov cx, ID_LEN
+    mul cx                  ; AX = index * 6
+    mov si, offset STUDENT_IDS
+    add si, ax
+    mov al, [si]
+    cmp al, 0
+    je CDN_NEXT             ; empty slot: nothing to compare
+    mov ax, bx
+    mov cx, NAME_SLOT
+    mul cx                  ; AX = index * 21
+    mov si, offset STUDENT_NAMES
+    add si, ax
+    cmp si, bp
+    je CDN_NEXT             ; don't compare the slot being written
+    mov di, bp              ; DI = candidate name
+    mov cx, NAME_LEN
+CDN_CMP:
+    mov al, [si]
+    call TO_UPPER
+    mov dl, [di]
+    push ax
+    mov al, dl
+    call TO_UPPER
+    mov dl, al
+    pop ax
+    cmp al, dl
+    jne CDN_NEXT            ; taken if the names differ
+    inc si
+    inc di
+    loop CDN_CMP            ; repeats for all 20 chars
+    stc                     ; all equal: duplicate
+    pop bp
+    ret
+CDN_NEXT:
+    inc bx
+    cmp bx, 10
+    jb CDN_SLOT             ; repeats for all 10 slots
+    clc                     ; no duplicate
+    pop bp
+    ret
+CHECK_DUP_NAME ENDP
+
+; TO_UPPER
+; PURPOSE: convert a letter to uppercase.
+; IN : AL = character
+; OUT: AL = uppercase form (only 'a'-'z' change)
+; USES: AL
+; JUMPS: not a lowercase letter
+TO_UPPER PROC
+    cmp al, 'a'
+    jb TU_DONE              ; taken below 'a'
+    cmp al, 'z'
+    ja TU_DONE              ; taken above 'z'
+    sub al, 20h             ; 'a'-'z' -> 'A'-'Z'
+TU_DONE:
+    ret                     ; back to caller
+TO_UPPER ENDP
+
+; PRINT_NAME
+; PURPOSE: print a 20-character name slot.
+; IN : DX = name offset
+; OUT: none
+; USES: AX, CX, SI
+; JUMPS: character loop
+PRINT_NAME PROC
+    mov si, dx
+    mov cx, NAME_LEN
+PNM_LOOP:
+    mov al, [si]
+    call PRINT_CHAR
+    inc si
+    loop PNM_LOOP           ; repeats for all 20 chars
+    ret                     ; back to caller
+PRINT_NAME ENDP
+
+; PRINT_ID
+; PURPOSE: print a 6-character ID field (the trailing spaces keep the
+;          columns of the student list aligned).
+; IN : DX = ID offset
+; OUT: none
+; USES: AX, CX, SI
+; JUMPS: character loop
+PRINT_ID PROC
+    mov si, dx
+    mov cx, ID_LEN
+PI_LOOP:
+    mov al, [si]
+    call PRINT_CHAR
+    inc si
+    loop PI_LOOP            ; repeats for all 6 chars
+    ret                     ; back to caller
+PRINT_ID ENDP
 
 ; READ_NUM
 ; PURPOSE: read a decimal number (up to 6 digits) and convert it.
@@ -1061,44 +1420,59 @@ PNP_DIGITS:
 PRINT_NUM_PAD ENDP
 
 ; FIND_STUDENT
-; PURPOSE: search STUDENT_IDS for an ID.
-; IN : AX = ID to find (never 0)
+; PURPOSE: search the ID slots for the ID in ID_TEMP (exact text, so
+;          01234 and 1234 are different IDs).
+; IN : ID_TEMP = ID to find
 ; OUT: BX = index if found (CF = 0); CF = 1 if not found
-; USES: BX, CX, SI
-; JUMPS: match found, scan end
+; USES: AX, CX, DX, SI, DI
+; JUMPS: empty slot, char mismatch, scan end
 FIND_STUDENT PROC
     mov bx, 0               ; BX = index
-    mov cx, 10              ; 10 slots to scan
-    mov si, 0               ; SI = index * 2 = ID offset
-FS_LOOP:
-    cmp ax, STUDENT_IDS[si]
-    je FS_FOUND             ; taken if the ID matches this slot
-    add si, 2
-    inc bx
-    loop FS_LOOP            ; repeats for all 10 slots
-    stc                     ; not found
-    ret
-FS_FOUND:
+FS_SLOT:
+    mov ax, bx
+    mov cx, ID_LEN
+    mul cx                  ; AX = index * 6
+    mov si, offset STUDENT_IDS
+    add si, ax              ; SI -> this slot's ID
+    mov al, [si]
+    cmp al, 0
+    je FS_NEXT              ; empty slot: no match
+    mov di, offset ID_TEMP
+    mov cx, ID_LEN
+FS_CMP:
+    mov al, [si]
+    mov dl, [di]
+    cmp al, dl
+    jne FS_NEXT             ; taken if the IDs differ
+    inc si
+    inc di
+    loop FS_CMP             ; repeats for all 6 chars
     clc                     ; found, BX = index
+    ret
+FS_NEXT:
+    inc bx
+    cmp bx, 10
+    jb FS_SLOT              ; repeats for all 10 slots
+    stc                     ; not found
     ret
 FIND_STUDENT ENDP
 
 ; FIND_FREE_SLOT
-; PURPOSE: find the first empty student slot (ID = 0).
+; PURPOSE: find the first empty student slot (ID first char = 0).
 ; IN : none
 ; OUT: BX = index if found (CF = 0); CF = 1 if the table is full
-; USES: BX, CX, SI
+; USES: BX, SI
 ; JUMPS: empty slot found, scan end
 FIND_FREE_SLOT PROC
     mov bx, 0               ; BX = index
-    mov cx, 10              ; 10 slots to scan
-    mov si, 0               ; SI = index * 2 = ID offset
+    mov si, 0               ; SI = index * 6 = ID offset
 FF_LOOP:
     cmp STUDENT_IDS[si], 0
     je FF_FOUND             ; taken at the first empty slot
-    add si, 2
+    add si, ID_LEN
     inc bx
-    loop FF_LOOP            ; repeats for all 10 slots
+    cmp bx, 10
+    jb FF_LOOP              ; repeats for all 10 slots
     stc                     ; no free slot
     ret
 FF_FOUND:
@@ -1107,7 +1481,7 @@ FF_FOUND:
 FIND_FREE_SLOT ENDP
 
 ; COUNT_STUDENTS
-; PURPOSE: count the registered students (non-zero IDs).
+; PURPOSE: count the registered students (ID first char not 0).
 ; IN : none
 ; OUT: AX = count
 ; USES: AX, CX, SI
@@ -1115,13 +1489,13 @@ FIND_FREE_SLOT ENDP
 COUNT_STUDENTS PROC
     mov ax, 0               ; AX = count
     mov cx, 10              ; 10 slots to scan
-    mov si, 0               ; SI = index * 2 = ID offset
+    mov si, 0               ; SI = index * 6 = ID offset
 CS_LOOP:
     cmp STUDENT_IDS[si], 0
     je CS_SKIP              ; taken if this slot is empty
     inc ax
 CS_SKIP:
-    add si, 2
+    add si, ID_LEN
     loop CS_LOOP            ; repeats for all 10 slots
     ret
 COUNT_STUDENTS ENDP
@@ -1145,21 +1519,24 @@ SS_SOME:
     call PRINT_STR
     mov di, 0               ; DI = student index
 SS_LOOP:
-    mov si, di
-    add si, si              ; SI = index * 2 = ID offset
-    cmp STUDENT_IDS[si], 0
+    mov ax, di
+    mov cx, ID_LEN
+    mul cx                  ; AX = index * 6
+    mov si, ax              ; SI = ID offset
+    mov al, STUDENT_IDS[si]
+    cmp al, 0
     je SS_NEXT              ; taken if this slot is empty
-    mov ax, STUDENT_IDS[si]
-    mov bl, 5
-    call PRINT_NUM_PAD      ; the ID, 5 columns
+    mov dx, offset STUDENT_IDS
+    add dx, si
+    call PRINT_ID           ; the ID
     mov dx, offset MSG_TWO_SP
     call PRINT_STR          ; two spaces
     mov ax, di
-    mov cx, 21
+    mov cx, NAME_SLOT
     mul cx                  ; AX = index * 21 = name offset
     mov dx, offset STUDENT_NAMES
     add dx, ax
-    call PRINT_STR          ; the name
+    call PRINT_NAME         ; the name
     cmp SCHOLAR_FLAG[di], 0
     je SS_NO_MARK           ; taken if not a scholar
     mov dx, offset MSG_SCHOLAR_MARK
@@ -1183,18 +1560,20 @@ SHOW_STUDENTS ENDP
 ; IN : none
 ; OUT: none
 ; USES: AX, BX, DX
-; JUMPS: loop over the 8 courses
+; JUMPS: loop over the courses
 PRINT_CATALOG PROC
     mov dx, offset MSG_CATALOG
     call PRINT_STR
     mov bx, 0               ; BX = course index
 PC_LOOP:
-    mov ax, bx
-    inc ax                  ; AX = visible course number
-    call PRINT_NUM
-    mov dx, offset MSG_NUM_CLOSE
+    mov dx, offset MSG_OPEN_NUM
     call PRINT_STR
-    call PRINT_COURSE       ; print selected course details
+    mov ax, bx
+    inc ax
+    call PRINT_NUM          ; the course number label
+    mov dx, offset MSG_CLOSE_NUM
+    call PRINT_STR
+    call PRINT_COURSE       ; "CSxxx - Title (Nu)"
     mov dx, offset MSG_SLOTS
     call PRINT_STR
     xor ah, ah
@@ -1202,14 +1581,14 @@ PC_LOOP:
     call PRINT_NUM
     call PRINT_NEWLINE
     inc bx
-    cmp bx, 8
-    jb PC_LOOP              ; repeats for all 8 courses
+    cmp bx, COURSE_COUNT
+    jb PC_LOOP              ; repeats for all courses
     ret
 PRINT_CATALOG ENDP
 
 ; PRINT_COURSE
 ; PURPOSE: print "CSxxx - Title (Nu)" for one course.
-; IN : BX = course index 0..4
+; IN : BX = course index 0..9
 ; OUT: none
 ; USES: AX, CX, DX, SI
 ; JUMPS: none
@@ -1234,7 +1613,7 @@ PRINT_COURSE ENDP
 
 ; PRINT_COURSE_CODE
 ; PURPOSE: print the course code ("CSxxx") of one course.
-; IN : BX = course index 0..4
+; IN : BX = course index 0..9
 ; OUT: none
 ; USES: AX, DX, SI
 ; JUMPS: none
@@ -1247,32 +1626,37 @@ PRINT_COURSE_CODE PROC
 PRINT_COURSE_CODE ENDP
 
 ; READ_YN
-; PURPOSE: print a prompt and read a yes/no key.
+; PURPOSE: print a prompt and read a yes/no key.  Any key other than
+;          Y/y/N/n prints an error and repeats the same prompt.
 ; IN : DX = prompt offset
-; OUT: CF = 0 for yes (Y or y), CF = 1 for no
+; OUT: CF = 0 for yes (Y or y), CF = 1 for no (N or n)
 ; USES: AX, BX, DX
-; JUMPS: yes answers
+; JUMPS: yes, no, invalid key retry
 READ_YN PROC
-    mov YN_PROMPT, dx       ; save prompt before the retry loop
+    mov YN_PROMPT, dx      ; keep the prompt for the retry loop
 RY_READ:
-    mov dx, YN_PROMPT       ; restore prompt for every attempt
-    call PRINT_STR
+    mov dx, YN_PROMPT
+    call PRINT_STR          ; the prompt (again after a bad key)
     call READ_KEY           ; AL = key, no echo
-    mov bl, al              ; BL keeps the answer
-    call PRINT_CHAR         ; echo the answer
+    mov bl, al              ; BL keeps the key
+    call PRINT_CHAR         ; echo it
     call PRINT_NEWLINE
+    cmp bl, 'y'
+    je RY_YES               ; taken for lowercase y
     cmp bl, 'Y'
-    je RY_YES               ; taken only for uppercase Y
+    je RY_YES               ; taken for uppercase Y
+    cmp bl, 'n'
+    je RY_NO                ; taken for lowercase n
     cmp bl, 'N'
-    je RY_NO                ; taken only for uppercase N
+    je RY_NO                ; taken for uppercase N
     mov dx, offset MSG_BAD_YN
     call PRINT_STR
-    jmp RY_READ             ; retry until exact uppercase Y or N
+    jmp RY_READ             ; ask the same question again
 RY_NO:
-    stc                     ; uppercase N means no
+    stc                     ; no
     ret
 RY_YES:
-    clc                     ; uppercase Y means yes
+    clc                     ; yes
     ret
 READ_YN ENDP
 
