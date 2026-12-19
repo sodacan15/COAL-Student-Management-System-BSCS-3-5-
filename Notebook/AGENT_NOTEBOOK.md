@@ -1,6 +1,6 @@
 # Student Enrollment System (emu8086) - Living Document
 
-**Version:** 0.7.0 | **Last updated:** 2026-12-20 (rev 9)
+**Version:** 0.7.1 | **Last updated:** 2026-12-20 (rev 10)
 **Maintained by:** AI and human, both | **Curated by:** Lawrence (final say on every decision)
 
 ---
@@ -78,6 +78,7 @@ One zip `Lastname_Firstname_Enrollment8086.zip` with: (1) the `.asm` (clean, mod
 ### Project files and folders
 - `Notebook\` - guidelines PDF, test checklist PDF, this notebook, `SYSTEM FLOWCHART PICS\` (six PNGs made by the human).
 - `Enrollment8086\` - `Enrollment8086.asm`, `Enrollment8086.txt` (identical copy), `TEST_CASES.md` (agent's input matrix), `screenshots\` (the human's), `CODE_GUIDE.md` (missing).
+- `Screenshots\` - the human's test captures from DOSBox-X (2026-12-20), one subfolder per LMS sheet: `Register\` (0-6), `Catalog\` (1), `Drop Subject\` (1, 2, 3+4, 5.1, 5.2), `COR\` (1-5).
 - **Repository:** `https://github.com/sodacan15/COAL-Student-Management-System-BSCS-3-5-`. Branch `main` = submission deliverables only; `developmentFiles` = the whole folder (notebook, flowchart, guidelines, sources). Local folder stays on `developmentFiles`.
 
 ---
@@ -143,12 +144,13 @@ Menu header `8086 STUDENT ENROLLMENT SYSTEM`, entries `[1]`-`[5]`, prompt `Enter
 - **2026-12-20: the catalog is the 5-course table above (CS101-CS105, 5 slots each), per the LMS catalog screenshot. This supersedes the 10-course varied catalog of 2026-12-18.**
 
 ### Build plan
-Phases 1-4 (helpers, menu/register, enroll/drop, fees/COR): done. Phase 5 (documentation): comment pass done, flowchart done, screenshots open, zip open.
+Phases 1-4 (helpers, menu/register, enroll/drop, fees/COR): done. Phase 5 (documentation): comment pass done, flowchart done, screenshots received for the 4 LMS sheets (the unit-limit one is blocked), zip open.
 
 ### Test status
 - Interpreter tests T1-T21 passed on 2026-12-18 (hand-written 8086 interpreter, NOT emu8086).
 - 2026-12-20: assembled in emu8086 (6 passes) and run: menu displays in the emu8086 emulator and in DOSBox-X. No full test sheet executed in a real emulator yet.
 - Official test sheets (LMS form): Register Student Profile (6 rows), Course Catalog table, Drop Subject (5 rows), COR/Summary (5 rows). `TEST_CASES.md` is the agent's own matrix and still says "1-6 digits" for IDs - update it if the human wants.
+- 2026-12-20: the human ran and captured all four official sheets in DOSBox-X; the PNGs are in `Screenshots\` (spot-checked by the agent: Register 1, Catalog 1 and COR 1 match their rows).
 
 ---
 
@@ -175,9 +177,9 @@ Phases 1-4 (helpers, menu/register, enroll/drop, fees/COR): done. Phase 5 (docum
 
 ## Anchor 5 - Continuity Handoff
 
-- **Current state:** Notebook v0.7.0 (2026-12-20). The program has a 5-course catalog and the 4-6 digit ID rule, is assembled successfully and runs (menu verified) in both the emu8086 emulator and DOSBox-X. `CODE_GUIDE.md` is still missing. Phase 5: screenshot and zip are the open items. Anchor 8: 5 of 26 achieved.
+- **Current state:** Notebook v0.7.1 (2026-12-20). The program has a 5-course catalog and the 4-6 digit ID rule, is assembled successfully and runs in both the emu8086 emulator and DOSBox-X. The human's test screenshots for all four LMS sheets are in `Screenshots\`. `CODE_GUIDE.md` is still missing. Phase 5: zip and PDF are the open items. Anchor 8: 5 of 26 achieved.
 - **Known caveat:** with 5 courses the max load is 15 units, so the 18-unit error cannot be triggered - the unit-limit deliverable screenshot is blocked unless the human changes the catalog or the cap.
-- **Next step:** capture the screenshots for the four official test sheets (Register, Catalog, Drop, COR) in DOSBox-X, then write the PDF and the zip. After that: `CODE_GUIDE.md` and Open Questions 1-4.
+- **Next step:** finish the PDF report with the screenshots and make the zip. After that: `CODE_GUIDE.md` and Open Questions 1-4.
 
 ## Anchor 6 - Denoise Log
 
@@ -189,6 +191,7 @@ Phases 1-4 (helpers, menu/register, enroll/drop, fees/COR): done. Phase 5 (docum
 
 ## Anchor 7 - Changelog
 
+- **v0.7.1 (2026-12-20):** Recorded the human's test screenshots for the four LMS sheets (`Screenshots\`).
 - **v0.7.0 (2026-12-20):** ID rule back to 4-6 digits; 5-course catalog; real build/run recorded (mode A); DOSBox-X and emu8086 automation steps documented; denoise pass.
 - **v0.6.2 (2026-12-19):** remote revision compared and merged (strict Y/N, COR styling, test matrix); 7+ digit ID truncation fixed; `TEST_CASES.md` added.
 - **v0.6.1 (2026-12-18):** TXT memory removed.
@@ -224,7 +227,7 @@ Status: ⬜ open · 🔶 agent-tested (own run) · ✅ verified (human confirmed
 | 17 | Exit INT 21h AH=4Ch | Guidelines §2.6 | ⬜ | |
 | 18 | Source commented per standard | Guidelines §4.1 | ⬜ | |
 | 19 | System flowchart | Guidelines §4.2 | ✅ | Six PNGs received 12-16 |
-| 20 | Test screenshots (5 deliverables) | Guidelines §4.2 | ⬜ | Pending; unit-limit one is blocked (see Anchor 2) |
+| 20 | Test screenshots (5 deliverables) | Guidelines §4.2 | 🔶 | Human's captures 2026-12-20 for register, catalog, drop, COR (`Screenshots\`); unit-limit one is blocked (see Anchor 2) |
 | 21 | Zip with .asm, .txt, .pdf | Guidelines §4 | ⬜ | |
 | 22 | `.txt` copy identical to `.asm` | Human 12-15 | ✅ | SHA-256 match check, agent (re-verify after every edit) |
 | 23 | Assembler/environment details | Human 12-15 | ✅ | emu8086 4.08 at `C:\emu8086`, templates in `inc` |
