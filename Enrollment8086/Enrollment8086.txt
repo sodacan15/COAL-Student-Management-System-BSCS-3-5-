@@ -33,10 +33,11 @@
 ;   callers PUSH what they need to keep.
 
 BOX_WIDTH    EQU 38          ; columns between the frame corners
-COURSE_COUNT EQU 10          ; catalog size (the 16-bit mask fits it)
+COURSE_COUNT EQU 5           ; catalog size (the 16-bit mask fits it)
 NAME_LEN     EQU 20          ; characters in a name
 NAME_SLOT    EQU 21          ; name slot: 20 chars + the '$' terminator
 ID_LEN       EQU 6           ; characters in a Student ID field
+ID_MIN       EQU 4           ; minimum digits in a Student ID
 UNIT_LIMIT   EQU 18          ; maximum units per student
 
 data segment
@@ -48,17 +49,17 @@ data segment
     SCHOLAR_FLAG    DB 10 DUP(0)        ; 1 = the student has a scholarship
     SCHOLAR_PCT     DB 10 DUP(0)        ; discount percent for scholars (0-50)
 
-    ; ---- course catalog (10 courses, varied departments) ----
-    COURSE_UNITS    DB 3, 4, 3, 6, 3, 2, 2, 6, 6, 3   ; units per course
-    COURSE_SLOTS    DB 5, 5, 4, 2, 5, 5, 5, 3, 3, 4   ; seats left per course
-    COURSE_CAP      DB 5, 5, 4, 2, 5, 5, 5, 3, 3, 4   ; original seats
+    ; ---- course catalog (5 courses per the project spec) ----
+    COURSE_UNITS    DB 3, 4, 3, 3, 2, 2, 2, 6, 6, 3   ; units per course
+    COURSE_SLOTS    DB 5, 5, 5, 5, 5, 5, 5, 3, 3, 4   ; seats left per course
+    COURSE_CAP      DB 5, 5, 5, 5, 5, 5, 5, 3, 3, 4   ; original seats
 
     ; ---- course text and pointer tables ----
     C1              DB 'CS101$'
     C2              DB 'CS102$'
     C3              DB 'CS103$'
     C4              DB 'CS104$'
-    C5              DB 'MATH101$'
+    C5              DB 'CS105$'
     C6              DB 'GE101$'
     C7              DB 'PE101$'
     C8              DB 'PHYS101$'
@@ -111,12 +112,12 @@ data segment
     MSG_CONTINUE    DB 13, 10, 'Press any key to continue... $'
     MSG_ERR_WAIT    DB 'Press Enter to retry, any other key for menu... $'
     MSG_BAD_CHOICE  DB '[ERROR] Invalid choice', 13, 10, '$'
-    MSG_ENTER_ID    DB 'Enter Student ID (1-6 digits): $'
+    MSG_ENTER_ID    DB 'Enter Student ID (4-6 digits): $'
     MSG_ENTER_NAME  DB 'Enter Student Name (Max 20 chars): $'
     MSG_BAD_NAME    DB '[ERROR] Name must be letters, spaces or period only', 13, 10, '$'
     MSG_DUP_NAME    DB '[ERROR] Name already registered', 13, 10, '$'
     MSG_OK          DB '[OK] Operation completed successfully.', 13, 10, '$'
-    MSG_BAD_ID      DB '[ERROR] Invalid ID (1-6 digits)', 13, 10, '$'
+    MSG_BAD_ID      DB '[ERROR] Invalid ID (4-6 digits)', 13, 10, '$'
     MSG_FULL        DB '[ERROR] Student list full', 13, 10, '$'
     MSG_DUP_ID      DB '[ERROR] Duplicate ID', 13, 10, '$'
     MSG_NOT_FOUND   DB '[ERROR] Student not found', 13, 10, '$'
@@ -131,8 +132,8 @@ data segment
     MSG_SCHOLAR_MARK DB ' [scholar $'
     MSG_PCT_MARK    DB '%]$'
     MSG_CATALOG     DB 13, 10, '--- AVAILABLE COURSES ---', 13, 10, '$'
-    MSG_SELECT      DB 'Select Course Number (1-10): $'
-    MSG_SELECT_DROP DB 'Select Course Number to Drop (1-10): $'
+    MSG_SELECT      DB 'Select Course Number (1-5): $'
+    MSG_SELECT_DROP DB 'Select Course Number to Drop (1-5): $'
     MSG_DASH        DB ' - $'
     MSG_OPEN_NUM    DB '[$'
     MSG_CLOSE_NUM   DB ']  $'
@@ -244,7 +245,7 @@ DO_EXIT:
     int 21h
 
 ; REGISTER_STUDENT  (flowchart 02, menu option 1)
-; PURPOSE: read and validate an ID (1-6 digits, text), reject duplicates
+; PURPOSE: read and validate an ID (4-6 digits, text), reject duplicates
 ;          and a full table, read a bounded name, and store the record.
 ; IN : none
 ; OUT: none
@@ -1062,7 +1063,7 @@ PAD_DONE:
 READ_STRING ENDP
 
 ; READ_ID
-; PURPOSE: read a Student ID (1-6 digits) into ID_TEMP.
+; PURPOSE: read a Student ID (4-6 digits) into ID_TEMP.
 ; IN : none
 ; OUT: ID_TEMP = 6 chars, space padded; CF = 1 if the ID is invalid
 ; USES: AX, BX, CX, DX, SI, DI
@@ -1076,7 +1077,7 @@ READ_ID PROC
 READ_ID ENDP
 
 ; VALIDATE_ID
-; PURPOSE: an ID is 1-6 digits (leading zeros count), nothing else.
+; PURPOSE: an ID is 4-6 digits (leading zeros count), nothing else.
 ;          The probe character catches a 7+ digit entry that the bounded
 ;          read would otherwise cut down to a valid-looking 6.
 ; IN : ID_TEMP = the typed field (6 digits + probe)
@@ -1105,8 +1106,8 @@ VI_SPACE:
     mov dl, 1
 VI_NEXT:
     loop VI_LOOP            ; repeats for all 7 chars
-    cmp bx, 0
-    je VI_BAD               ; taken if no digit was typed
+    cmp bx, ID_MIN
+    jb VI_BAD               ; taken if fewer than 4 digits were typed
     cmp bx, ID_LEN
     ja VI_BAD               ; taken if more than 6 digits were typed
     clc                     ; valid
